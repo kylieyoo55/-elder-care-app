@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
+  Image,
   Linking,
   Modal,
   Pressable,
@@ -10,11 +11,46 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { doc, onSnapshot } from "firebase/firestore";
 import { isElevenLabsConfigured, speakWithElevenLabs } from "../services/elevenlabs";
-import { logCaregiverEvent } from "../services/firebase";
+import { db, ensureSignedIn, logCaregiverEvent } from "../services/firebase";
 
 const HOLD_DURATION_MS = 1000;
+const INACTIVITY_TIMEOUT_MS = 3 * 60 * 1000; // 3분
+const ALBUM_SLIDE_INTERVAL_MS = 6000;
 const GUARDIAN_PHONE = "0800000000";
+
+const ALBUM_SLIDES = [
+  {
+    id: "1",
+    caption: "가족과 함께한 따뜻한 순간",
+    sub: "늘 건강하고 행복하세요",
+    bgColor: "#1E293B",
+    emoji: "👨‍👩‍👧‍👦",
+  },
+  {
+    id: "2",
+    caption: "보고 싶은 딸이 뉴질랜드에서 응원해요",
+    sub: "필요할 땐 화면을 터치해 주세요",
+    bgColor: "#0F172A",
+    emoji: "💛",
+  },
+  {
+    id: "3",
+    caption: "오늘도 물 한 잔, 가벼운 산책",
+    sub: "화면을 터치하면 버튼이 나와요",
+    bgColor: "#1E1B4B",
+    emoji: "🌿",
+  },
+];
+
+interface ActiveAlert {
+  badge: string;
+  title: string;
+  body: string;
+  speech: string;
+  kind: "insulin" | "taxi" | "schedule";
+}
 
 function formatKoreanClock(now: Date) {
   const days = ["일", "월", "화", "수", "목", "금", "토"];
@@ -32,6 +68,10 @@ export function HomeScreen() {
   const [clock, setClock] = useState(() => formatKoreanClock(new Date()));
   const [voiceEnabled, setVoiceEnabled] = useState(true);
 
+  const [isAlbumMode, setIsAlbumMode] = useState(false);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [activeAlert, setActiveAlert] = useState<ActiveAlert | null>(null);
+
   const [showCallOverlay, setShowCallOverlay] = useState(false);
   const [showInsulinDone, setShowInsulinDone] = useState(false);
   const [insulinCountdown, setInsulinCountdown] = useState(3);
@@ -42,12 +82,56 @@ export function HomeScreen() {
   const insulinProgress = useRef(new Animated.Value(0)).current;
   const sosProgress = useRef(new Animated.Value(0)).current;
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const speak = useCallback(
+    (text: string) => {
+      if (!voiceEnabled || !isElevenLabsConfigured) return;
+      speakWithElevenLabs(text).catch(() => {});
+    },
+    [voiceEnabled]
+  );
+
+  const hasActiveModal =
+    showCallOverlay ||
+    showInsulinDone ||
+    taxiStep !== "none" ||
+    showSosDone ||
+    Boolean(activeAlert);
+
+  const resetInactivityTimer = useCallback(() => {
+    if (inactivityTimerRef.current) {
+      clearTimeout(inactivityTimerRef.current);
+    }
+    if (hasActiveModal || isAlbumMode) return;
+    inactivityTimerRef.current = setTimeout(() => {
+      setIsAlbumMode(true);
+    }, INACTIVITY_TIMEOUT_MS);
+  }, [hasActiveModal, isAlbumMode]);
+
+  useEffect(() => {
+    resetInactivityTimer();
+    return () => {
+      if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+    };
+  }, [resetInactivityTimer]);
+
+  // 시계 1초 갱신
   useEffect(() => {
     const id = setInterval(() => setClock(formatKoreanClock(new Date())), 1000);
     return () => clearInterval(id);
   }, []);
 
+  // 디지털 앨범 슬라이드 쇼
+  useEffect(() => {
+    if (!isAlbumMode) return;
+    const id = setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % ALBUM_SLIDES.length);
+    }, ALBUM_SLIDE_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [isAlbumMode]);
+
+  // 인슐린 완료 3초 자동 복귀
   useEffect(() => {
     if (!showInsulinDone) return;
     setInsulinCountdown(3);
@@ -64,12 +148,41 @@ export function HomeScreen() {
     return () => clearInterval(interval);
   }, [showInsulinDone]);
 
-  const speak = (text: string) => {
-    if (!voiceEnabled || !isElevenLabsConfigured) return;
-    speakWithElevenLabs(text).catch(() => {});
-  };
+  // 보호자 원격 알림(인슐린/택시/일정) 수신 시 즉시 앨범 종료 & 큰 글씨 알림 + 음성 안내
+  useEffect(() => {
+    if (!db) return;
+    let unsubscribe: (() => void) | undefined;
+
+    ensureSignedIn()
+      .then((uid) => {
+        if (!db || !uid) return;
+        const alertRef = doc(db, "elders", uid, "alerts", "active");
+        unsubscribe = onSnapshot(alertRef, (snapshot) => {
+          if (!snapshot.exists()) return;
+          const data = snapshot.data();
+          if (!data?.active || !data?.title) return;
+
+          setIsAlbumMode(false);
+          const nextAlert: ActiveAlert = {
+            badge: String(data.badge || "보호자 알림"),
+            title: String(data.title),
+            body: String(data.body || "확인 버튼을 눌러주세요."),
+            speech: String(data.speech || data.title),
+            kind: data.kind === "taxi" || data.kind === "schedule" ? data.kind : "insulin",
+          };
+          setActiveAlert(nextAlert);
+          speak(nextAlert.speech);
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, [speak]);
 
   const toggleVoice = () => {
+    resetInactivityTimer();
     const next = !voiceEnabled;
     setVoiceEnabled(next);
     if (next && isElevenLabsConfigured) {
@@ -78,6 +191,7 @@ export function HomeScreen() {
   };
 
   const startHold = (anim: Animated.Value, onComplete: () => void) => {
+    resetInactivityTimer();
     anim.setValue(0);
     Animated.timing(anim, {
       toValue: 1,
@@ -101,6 +215,7 @@ export function HomeScreen() {
   };
 
   const handleCallDaughter = () => {
+    resetInactivityTimer();
     setShowCallOverlay(true);
     speak("딸에게 전화를 연결합니다.");
     logCaregiverEvent({
@@ -116,12 +231,13 @@ export function HomeScreen() {
     speak("잘하셨어요! 딸에게 인슐린 맞으셨다고 알렸어요.");
     logCaregiverEvent({
       title: "✅ 엄마 인슐린 완료",
-      detail: "부모님께서 1초 누르기로 투여 완료를 알리셨습니다.",
+      detail: "부모님께서 투여 완료를 알리셨습니다.",
       type: "success",
     }).catch(() => {});
   };
 
   const handleOpenTaxi = () => {
+    resetInactivityTimer();
     setTaxiStep("choose");
     speak("어디로 가실까요? 집으로 가기 또는 병원으로 가기를 눌러주세요.");
   };
@@ -156,17 +272,28 @@ export function HomeScreen() {
     outputRange: ["0%", "100%"],
   });
 
+  const currentSlide = ALBUM_SLIDES[slideIndex];
+
   return (
-    <View style={styles.container}>
-      {/* 상단: 날짜, 초대형 시계, 음성 안내 토글 */}
+    <View style={styles.container} onTouchStart={resetInactivityTimer}>
+      {/* 상단: 날짜, 초대형 시계, 음성 안내 & 앨범 전환 */}
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
           <Text style={styles.dateText}>{clock.dateLabel}</Text>
-          <TouchableOpacity style={styles.ttsToggle} onPress={toggleVoice} activeOpacity={0.8}>
-            <Text style={styles.ttsToggleText}>
-              {voiceEnabled ? "🔊 소리 켜짐" : "🔇 소리 꺼짐"}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.albumChip}
+              onPress={() => setIsAlbumMode(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.albumChipText}>🖼️ 앨범</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.ttsToggle} onPress={toggleVoice} activeOpacity={0.8}>
+              <Text style={styles.ttsToggleText}>
+                {voiceEnabled ? "🔊 소리 켜짐" : "🔇 소리 꺼짐"}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
         <Text style={styles.timeText}>{clock.timeLabel}</Text>
       </View>
@@ -174,7 +301,10 @@ export function HomeScreen() {
       {/* 상단 일정 배너 (누르면 음성 안내) */}
       <TouchableOpacity
         style={styles.scheduleBanner}
-        onPress={() => speak("오늘은 오후 2시에 정형외과 가는 날이에요.")}
+        onPress={() => {
+          resetInactivityTimer();
+          speak("오늘은 오후 2시에 정형외과 가는 날이에요.");
+        }}
         activeOpacity={0.85}
       >
         <View style={styles.scheduleIconWrap}>
@@ -250,6 +380,76 @@ export function HomeScreen() {
         </View>
       </View>
 
+      {/* 디지털 앨범 모드 (3분 미터치 시 자동 진입, 아무 곳이나 터치 시 즉시 복귀) */}
+      <Modal visible={isAlbumMode} animationType="fade" transparent={false}>
+        <Pressable
+          style={[styles.albumOverlay, { backgroundColor: currentSlide.bgColor }]}
+          onPress={() => {
+            setIsAlbumMode(false);
+            resetInactivityTimer();
+          }}
+        >
+          <View style={styles.albumTopClock}>
+            <Text style={styles.albumDate}>{clock.dateLabel}</Text>
+            <Text style={styles.albumTime}>{clock.timeLabel}</Text>
+          </View>
+
+          <View style={styles.albumPhotoCard}>
+            <Image
+              source={require("../../assets/splash-icon.png")}
+              style={styles.albumImage}
+              resizeMode="contain"
+            />
+            <Text style={styles.albumEmoji}>{currentSlide.emoji}</Text>
+            <Text style={styles.albumCaption}>{currentSlide.caption}</Text>
+            <Text style={styles.albumSub}>{currentSlide.sub}</Text>
+          </View>
+
+          <View style={styles.albumTouchHint}>
+            <Text style={styles.albumTouchHintText}>화면 터치 시 버튼 보기</Text>
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* 큰 글씨 원격 알림 팝업 (인슐린 / 택시 / 일정 알림) */}
+      <Modal visible={Boolean(activeAlert)} animationType="fade" transparent={true}>
+        <View style={styles.reminderBackdrop}>
+          <View style={styles.reminderCard}>
+            <Text style={styles.reminderEmoji}>⏰</Text>
+            <View style={styles.reminderBadge}>
+              <Text style={styles.reminderBadgeText}>{activeAlert?.badge}</Text>
+            </View>
+            <Text style={styles.reminderTitle}>{activeAlert?.title}</Text>
+            <Text style={styles.reminderBody}>{activeAlert?.body}</Text>
+
+            <TouchableOpacity
+              style={styles.reminderOkBtn}
+              onPress={() => {
+                const kind = activeAlert?.kind;
+                setActiveAlert(null);
+                if (kind === "insulin") {
+                  handleInsulinComplete();
+                } else {
+                  speak("확인했습니다.");
+                }
+              }}
+            >
+              <Text style={styles.reminderOkText}>✓ 네, 확인했어요!</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.reminderLaterBtn}
+              onPress={() => {
+                setActiveAlert(null);
+                speak("네, 잠시 뒤에 다시 알려드릴게요.");
+              }}
+            >
+              <Text style={styles.reminderLaterText}>조금 이따가 다시 알려줘</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* 오버레이 A: 전화 연결 */}
       <Modal visible={showCallOverlay} animationType="fade" transparent={false}>
         <View style={styles.callOverlay}>
@@ -289,7 +489,7 @@ export function HomeScreen() {
         </View>
       </Modal>
 
-      {/* 오버레이 C: 택시 목적지 선택 + 노란색 택시 호출 상태 화면 (업로드된 UI 반영) */}
+      {/* 오버레이 C: 택시 목적지 선택 + 노란색 택시 호출 상태 화면 */}
       <Modal visible={taxiStep !== "none"} animationType="slide" transparent={false}>
         {taxiStep === "choose" ? (
           <View style={styles.taxiChooseOverlay}>
@@ -324,7 +524,6 @@ export function HomeScreen() {
           </View>
         ) : (
           <View style={styles.taxiStatusScreen}>
-            {/* 상단 바 */}
             <View style={styles.taxiTopBar}>
               <TouchableOpacity
                 style={styles.backCircle}
@@ -341,7 +540,6 @@ export function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* 구름 모양 상태 배너 */}
             <View style={styles.cloudBanner}>
               <Text style={styles.cloudMainText}>차량번호 12가 3456</Text>
               <Text style={styles.cloudSubText}>
@@ -349,7 +547,6 @@ export function HomeScreen() {
               </Text>
             </View>
 
-            {/* 2x2 흰색 카드 그리드 */}
             <View style={styles.taxiGrid}>
               <View style={styles.taxiGridRow}>
                 <TouchableOpacity
@@ -400,7 +597,6 @@ export function HomeScreen() {
               </View>
             </View>
 
-            {/* 하단 홈으로 버튼 */}
             <TouchableOpacity
               style={styles.homeBlackBtn}
               onPress={() => setTaxiStep("none")}
@@ -437,7 +633,10 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FFFFFF", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 },
   header: { paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: "#F1F5F9" },
   headerTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   dateText: { fontSize: 20, fontWeight: "700", color: "#475569" },
+  albumChip: { backgroundColor: "#FEF3C7", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  albumChipText: { fontSize: 13, fontWeight: "800", color: "#92400E" },
   ttsToggle: { backgroundColor: "#F1F5F9", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   ttsToggleText: { fontSize: 14, fontWeight: "700", color: "#1E293B" },
   timeText: { fontSize: 42, fontWeight: "900", color: "#0F172A", marginTop: 2 },
@@ -497,6 +696,38 @@ const styles = StyleSheet.create({
   tapBadge: { fontSize: 13, fontWeight: "700", color: "#0F172A", backgroundColor: "rgba(255,255,255,0.85)", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
   holdBadgeEmerald: { fontSize: 13, fontWeight: "800", color: "#064E3B", backgroundColor: "#D1FAE5", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   holdBadgeRed: { fontSize: 13, fontWeight: "800", color: "#7F1D1D", backgroundColor: "#FEE2E2", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+
+  albumOverlay: { flex: 1, justifyContent: "space-between", alignItems: "center", padding: 28, paddingTop: 48, paddingBottom: 36 },
+  albumTopClock: { alignItems: "center" },
+  albumDate: { fontSize: 24, fontWeight: "700", color: "#CBD5E1" },
+  albumTime: { fontSize: 60, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
+  albumPhotoCard: {
+    width: "100%",
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderRadius: 28,
+    padding: 28,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
+  },
+  albumImage: { width: 120, height: 120, borderRadius: 24, marginBottom: 16 },
+  albumEmoji: { fontSize: 44, marginBottom: 10 },
+  albumCaption: { fontSize: 26, fontWeight: "900", color: "#FFFFFF", textAlign: "center", lineHeight: 34 },
+  albumSub: { fontSize: 18, fontWeight: "600", color: "#E2E8F0", textAlign: "center", marginTop: 8 },
+  albumTouchHint: { backgroundColor: "rgba(255,255,255,0.92)", paddingHorizontal: 24, paddingVertical: 14, borderRadius: 999 },
+  albumTouchHintText: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
+
+  reminderBackdrop: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.85)", justifyContent: "center", padding: 20 },
+  reminderCard: { backgroundColor: "#FFFFFF", borderRadius: 28, padding: 24, alignItems: "center", borderWidth: 5, borderColor: "#10B981" },
+  reminderEmoji: { fontSize: 54, marginBottom: 8 },
+  reminderBadge: { backgroundColor: "#D1FAE5", paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999, marginBottom: 10 },
+  reminderBadgeText: { fontSize: 17, fontWeight: "800", color: "#065F46" },
+  reminderTitle: { fontSize: 30, fontWeight: "900", color: "#0F172A", textAlign: "center", lineHeight: 38 },
+  reminderBody: { fontSize: 18, fontWeight: "700", color: "#475569", textAlign: "center", marginTop: 10 },
+  reminderOkBtn: { marginTop: 22, width: "100%", backgroundColor: "#059669", borderRadius: 22, paddingVertical: 20, alignItems: "center" },
+  reminderOkText: { fontSize: 26, fontWeight: "900", color: "#FFFFFF" },
+  reminderLaterBtn: { marginTop: 12, width: "100%", backgroundColor: "#F1F5F9", borderRadius: 16, paddingVertical: 14, alignItems: "center" },
+  reminderLaterText: { fontSize: 18, fontWeight: "700", color: "#334155" },
 
   callOverlay: { flex: 1, backgroundColor: "#0C4A6E", justifyContent: "space-between", alignItems: "center", padding: 32 },
   overlayHeaderCenter: { alignItems: "center", marginTop: 32 },
