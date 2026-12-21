@@ -70,12 +70,27 @@ export async function sendDiscordAlert(params: {
   return true;
 }
 
-export async function notifyDiscordCallRequest(contactName: string): Promise<boolean> {
+export async function notifyDiscordCallRequest(
+  contactName: string,
+  callUrl?: string
+): Promise<boolean> {
   return sendDiscordAlert({
     content: "@everyone",
     title: `📞 ${contactName}님, 통화 요청!`,
-    description: `부모님께서 [${contactName}] 버튼을 누르셨어요. 카카오톡/전화로 바로 연락해 주세요.`,
+    description: callUrl
+      ? `부모님께서 [${contactName}] 버튼을 누르셨어요. 아래 링크를 누르면 바로 무료 음성통화가 연결됩니다!`
+      : `부모님께서 [${contactName}] 버튼을 누르셨어요. 카카오톡/전화로 바로 연락해 주세요.`,
     color: COLOR_INFO,
+    ...(callUrl
+      ? {
+          fields: [
+            {
+              name: "📞 무료 음성통화 바로 받기",
+              value: `[여기를 눌러 바로 통화 연결하기](${callUrl})`,
+            },
+          ],
+        }
+      : {}),
   });
 }
 

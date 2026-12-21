@@ -14,6 +14,7 @@ import {
 import { Audio } from "expo-av";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { WebView } from "react-native-webview";
 import { doc, onSnapshot } from "firebase/firestore";
 import { Card3D, GradientColors } from "../components/Card3D";
 import { CalendarModal } from "../components/CalendarModal";
@@ -45,6 +46,7 @@ import {
   useEvents,
 } from "../services/schedule";
 import { startVoiceRecording, stopVoiceRecording } from "../services/voiceRecorder";
+import { createCallRoom } from "../services/voiceCall";
 import { FamilyContact } from "../types";
 import { SettingsScreen } from "./SettingsScreen";
 
@@ -103,6 +105,7 @@ export function HomeScreen() {
   const [medOverride, setMedOverride] = useState<MedKind | null>(null);
   const [activeContact, setActiveContact] = useState<FamilyContact | null>(null);
   const [showCallOverlay, setShowCallOverlay] = useState(false);
+  const [callRoomUrl, setCallRoomUrl] = useState<string | null>(null);
   const [showMedDone, setShowMedDone] = useState(false);
   const [medDoneKind, setMedDoneKind] = useState<MedKind>("insulin");
   const [medCountdown, setMedCountdown] = useState(3);
@@ -263,17 +266,42 @@ export function HomeScreen() {
     anim.setValue(0);
   };
 
-  const handleCall = (contact: FamilyContact) => {
+  const handleCall = async (contact: FamilyContact) => {
     setActiveContact(contact);
     setShowCallOverlay(true);
-    speak(`${contact.name}에게 연락했어요. 잠시 후 전화가 올 거예요.`);
-    notifyDiscordCallRequest(contact.name).catch(() => {});
+
+    if (contact.phone) {
+      setCallRoomUrl(null);
+      speak(`${contact.name}에게 전화를 연결합니다.`);
+      notifyDiscordCallRequest(contact.name).catch(() => {});
+      logCaregiverEvent({
+        title: `📞 ${contact.name}에게 전화`,
+        detail: `부모님께서 [${contact.name}] 버튼을 누르셨습니다.`,
+        type: "info",
+      }).catch(() => {});
+      Linking.openURL(`tel:${contact.phone}`).catch(() => {});
+      return;
+    }
+
+    try {
+      await Audio.requestPermissionsAsync();
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+      });
+    } catch {
+      // Proceed even if audio mode setup fails so Discord alert still sends
+    }
+
+    const room = createCallRoom(contact.id);
+    setCallRoomUrl(room.parentUrl);
+    speak(`${contact.name}에게 전화를 걸고 있어요. 잠시만 기다려주세요.`);
+    notifyDiscordCallRequest(contact.name, room.familyJoinUrl).catch(() => {});
     logCaregiverEvent({
-      title: `📞 ${contact.name}에게 전화`,
-      detail: `부모님께서 [${contact.name}] 버튼을 누르셨습니다.`,
+      title: `📞 ${contact.name}에게 무료 통화 요청`,
+      detail: `VDO.Ninja 통화방 생성: ${room.roomId}`,
       type: "info",
     }).catch(() => {});
-    if (contact.phone) Linking.openURL(`tel:${contact.phone}`).catch(() => {});
   };
 
   const handleMedComplete = () => {
@@ -660,20 +688,38 @@ export function HomeScreen() {
       {/* 전화 연결 */}
       <Modal visible={showCallOverlay} animationType="fade" transparent={false}>
         <View style={styles.callOverlay}>
+          {callRoomUrl ? (
+            <WebView
+              source={{ uri: callRoomUrl }}
+              javaScriptEnabled={true}
+              domStorageEnabled={true}
+              allowsInlineMediaPlayback={true}
+              mediaPlaybackRequiresUserAction={false}
+              mediaCapturePermissionGrantType="grant"
+              style={styles.hiddenCallWebView}
+            />
+          ) : null}
           <View style={styles.overlayHeaderCenter}>
             <Text style={styles.callConnecting}>연결 중입니다...</Text>
             <Text style={styles.callTarget}>{activeContact?.name}</Text>
             <Text style={styles.callSub}>
-              {isDiscordConfigured
-                ? "디스코드 가족방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
-                : "가족에게 연락 요청을 보냈어요"}
+              {callRoomUrl
+                ? "무료 통화방에 연결되었어요\n잠시 후 연결되면 바로 대화하실 수 있어요"
+                : isDiscordConfigured
+                  ? "디스코드 가족방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
+                  : "가족에게 연락 요청을 보냈어요"}
             </Text>
           </View>
           {activeContact ? <Image source={activeContact.photo} style={styles.callAvatar} resizeMode="cover" /> : null}
           <TouchableOpacity
             style={styles.endCallBtn}
             onPress={() => {
+              setCallRoomUrl(null);
               setShowCallOverlay(false);
+              Audio.setAudioModeAsync({
+                allowsRecordingIOS: false,
+                playsInSilentModeIOS: true,
+              }).catch(() => {});
               speak("전화를 끊었습니다.");
             }}
           >
@@ -920,6 +966,7 @@ const styles = StyleSheet.create({
   reminderLaterText: { fontSize: 18, fontWeight: "700", color: "#334155" },
 
   callOverlay: { flex: 1, backgroundColor: "#1F3A1C", justifyContent: "space-between", alignItems: "center", padding: 32 },
+  hiddenCallWebView: { width: 1, height: 1, opacity: 0, position: "absolute" },
   overlayHeaderCenter: { alignItems: "center", marginTop: 32 },
   callConnecting: { fontSize: 20, fontWeight: "700", color: "#CDE7C4" },
   callTarget: { fontSize: 42, fontWeight: "900", color: "#FFFFFF", marginTop: 8 },
