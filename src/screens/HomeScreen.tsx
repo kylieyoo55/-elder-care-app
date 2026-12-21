@@ -25,22 +25,19 @@ const ALBUM_SLIDES = [
     id: "1",
     caption: "가족과 함께한 따뜻한 순간",
     sub: "늘 건강하고 행복하세요",
-    bgColor: "#1E293B",
-    emoji: "👨‍👩‍👧‍👦",
+    source: require("../../assets/splash-icon.png"),
   },
   {
     id: "2",
     caption: "보고 싶은 딸이 뉴질랜드에서 응원해요",
     sub: "필요할 땐 화면을 터치해 주세요",
-    bgColor: "#0F172A",
-    emoji: "💛",
+    source: require("../../assets/icon.png"),
   },
   {
     id: "3",
     caption: "오늘도 물 한 잔, 가벼운 산책",
     sub: "화면을 터치하면 버튼이 나와요",
-    bgColor: "#1E1B4B",
-    emoji: "🌿",
+    source: require("../../assets/splash-icon.png"),
   },
 ];
 
@@ -273,6 +270,12 @@ export function HomeScreen() {
   });
 
   const currentSlide = ALBUM_SLIDES[slideIndex];
+  const resolvedAsset = Image.resolveAssetSource(currentSlide.source);
+  const slideAspectRatio =
+    resolvedAsset?.width && resolvedAsset?.height
+      ? resolvedAsset.width / resolvedAsset.height
+      : 1;
+  const isLandscapeSlide = slideAspectRatio > 1.05;
 
   return (
     <View style={styles.container} onTouchStart={resetInactivityTimer}>
@@ -383,30 +386,51 @@ export function HomeScreen() {
       {/* 디지털 앨범 모드 (3분 미터치 시 자동 진입, 아무 곳이나 터치 시 즉시 복귀) */}
       <Modal visible={isAlbumMode} animationType="fade" transparent={false}>
         <Pressable
-          style={[styles.albumOverlay, { backgroundColor: currentSlide.bgColor }]}
+          style={styles.albumOverlay}
           onPress={() => {
             setIsAlbumMode(false);
             resetInactivityTimer();
           }}
         >
+          {/* 배경 흐림 레이어 (가로 사진일 때 위아래 여백을 자연스럽게 채움) */}
+          <Image
+            source={currentSlide.source}
+            style={styles.albumBackdropImage}
+            resizeMode="cover"
+            blurRadius={24}
+          />
+          <View style={styles.albumBackdropDim} />
+
+          {/* 메인 사진: 가로는 좌우 꽉 차게(contain), 세로는 화면 전체 꽉 차게(cover) */}
+          {isLandscapeSlide ? (
+            <View style={styles.albumLandscapeWrap}>
+              <Image
+                source={currentSlide.source}
+                style={{ width: "100%", aspectRatio: slideAspectRatio }}
+                resizeMode="contain"
+              />
+            </View>
+          ) : (
+            <Image
+              source={currentSlide.source}
+              style={styles.albumPortraitFull}
+              resizeMode="cover"
+            />
+          )}
+
+          {/* 상단 시계 오버레이 */}
           <View style={styles.albumTopClock}>
             <Text style={styles.albumDate}>{clock.dateLabel}</Text>
             <Text style={styles.albumTime}>{clock.timeLabel}</Text>
           </View>
 
-          <View style={styles.albumPhotoCard}>
-            <Image
-              source={require("../../assets/splash-icon.png")}
-              style={styles.albumImage}
-              resizeMode="contain"
-            />
-            <Text style={styles.albumEmoji}>{currentSlide.emoji}</Text>
+          {/* 하단 문구 & 터치 안내 오버레이 */}
+          <View style={styles.albumBottomOverlay}>
             <Text style={styles.albumCaption}>{currentSlide.caption}</Text>
             <Text style={styles.albumSub}>{currentSlide.sub}</Text>
-          </View>
-
-          <View style={styles.albumTouchHint}>
-            <Text style={styles.albumTouchHintText}>화면 터치 시 버튼 보기</Text>
+            <View style={styles.albumTouchHint}>
+              <Text style={styles.albumTouchHintText}>화면 터치 시 버튼 보기</Text>
+            </View>
           </View>
         </Pressable>
       </Modal>
@@ -697,25 +721,31 @@ const styles = StyleSheet.create({
   holdBadgeEmerald: { fontSize: 13, fontWeight: "800", color: "#064E3B", backgroundColor: "#D1FAE5", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   holdBadgeRed: { fontSize: 13, fontWeight: "800", color: "#7F1D1D", backgroundColor: "#FEE2E2", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
 
-  albumOverlay: { flex: 1, justifyContent: "space-between", alignItems: "center", padding: 28, paddingTop: 48, paddingBottom: 36 },
-  albumTopClock: { alignItems: "center" },
-  albumDate: { fontSize: 24, fontWeight: "700", color: "#CBD5E1" },
-  albumTime: { fontSize: 60, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
-  albumPhotoCard: {
-    width: "100%",
-    backgroundColor: "rgba(255,255,255,0.1)",
-    borderRadius: 28,
-    padding: 28,
+  albumOverlay: { flex: 1, backgroundColor: "#000000", justifyContent: "space-between" },
+  albumBackdropImage: { ...StyleSheet.absoluteFillObject, opacity: 0.55 },
+  albumBackdropDim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)" },
+  albumLandscapeWrap: { ...StyleSheet.absoluteFillObject, justifyContent: "center", alignItems: "center" },
+  albumPortraitFull: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
+  albumTopClock: {
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
+    paddingTop: 48,
+    paddingBottom: 18,
+    paddingHorizontal: 20,
+    backgroundColor: "rgba(0,0,0,0.35)",
   },
-  albumImage: { width: 120, height: 120, borderRadius: 24, marginBottom: 16 },
-  albumEmoji: { fontSize: 44, marginBottom: 10 },
-  albumCaption: { fontSize: 26, fontWeight: "900", color: "#FFFFFF", textAlign: "center", lineHeight: 34 },
-  albumSub: { fontSize: 18, fontWeight: "600", color: "#E2E8F0", textAlign: "center", marginTop: 8 },
-  albumTouchHint: { backgroundColor: "rgba(255,255,255,0.92)", paddingHorizontal: 24, paddingVertical: 14, borderRadius: 999 },
-  albumTouchHintText: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  albumDate: { fontSize: 22, fontWeight: "700", color: "#E2E8F0" },
+  albumTime: { fontSize: 56, fontWeight: "900", color: "#FFFFFF", marginTop: 2 },
+  albumBottomOverlay: {
+    alignItems: "center",
+    paddingTop: 20,
+    paddingBottom: 34,
+    paddingHorizontal: 24,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  albumCaption: { fontSize: 24, fontWeight: "900", color: "#FFFFFF", textAlign: "center", lineHeight: 32 },
+  albumSub: { fontSize: 16, fontWeight: "600", color: "#E2E8F0", textAlign: "center", marginTop: 6, marginBottom: 16 },
+  albumTouchHint: { backgroundColor: "rgba(255,255,255,0.92)", paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999 },
+  albumTouchHintText: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
 
   reminderBackdrop: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.85)", justifyContent: "center", padding: 20 },
   reminderCard: { backgroundColor: "#FFFFFF", borderRadius: 28, padding: 24, alignItems: "center", borderWidth: 5, borderColor: "#10B981" },
