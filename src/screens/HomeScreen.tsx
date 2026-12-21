@@ -32,6 +32,7 @@ import {
   transcribeWithElevenLabs,
 } from "../services/elevenlabs";
 import { db, ensureSignedIn, logCaregiverEvent } from "../services/firebase";
+import { AlbumPhoto, FALLBACK_ALBUM_PHOTOS, loadLocalAlbumPhotos } from "../services/localAlbum";
 import { getCurrentLocationInfo } from "../services/location";
 import {
   CATEGORY_META,
@@ -50,12 +51,6 @@ import { SettingsScreen } from "./SettingsScreen";
 const HOLD_DURATION_MS = 1000;
 const INACTIVITY_TIMEOUT_MS = 3 * 60 * 1000;
 const ALBUM_SLIDE_INTERVAL_MS = 6000;
-
-const ALBUM_SLIDES = [
-  { id: "1", caption: "가족과 함께한 따뜻한 순간", sub: "늘 건강하고 행복하세요", source: require("../../assets/splash-icon.png") },
-  { id: "2", caption: "보고 싶은 가족이 응원해요", sub: "필요할 땐 화면을 터치해 주세요", source: require("../../assets/icon.png") },
-  { id: "3", caption: "오늘도 물 한 잔, 가벼운 산책", sub: "화면을 터치하면 버튼이 나와요", source: require("../../assets/splash-icon.png") },
-];
 
 const BG: GradientColors = ["#E4F0DD", "#B9D3AD", "#7FA56F"];
 const GLASS: GradientColors = ["#FFFFFF", "#EEF5EA"];
@@ -94,6 +89,7 @@ export function HomeScreen() {
   const [clock, setClock] = useState(() => formatKoreanClock(new Date()));
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isAlbumMode, setIsAlbumMode] = useState(false);
+  const [albumPhotos, setAlbumPhotos] = useState<AlbumPhoto[]>(FALLBACK_ALBUM_PHOTOS);
   const [slideIndex, setSlideIndex] = useState(0);
   const [activeAlert, setActiveAlert] = useState<ActiveAlert | null>(null);
 
@@ -165,11 +161,28 @@ export function HomeScreen() {
     return () => clearInterval(id);
   }, []);
 
+  const refreshAlbumPhotos = useCallback(() => {
+    loadLocalAlbumPhotos()
+      .then(({ photos }) => {
+        setAlbumPhotos(photos);
+        setSlideIndex((prev) => (prev >= photos.length ? 0 : prev));
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshAlbumPhotos();
+  }, [refreshAlbumPhotos]);
+
   useEffect(() => {
     if (!isAlbumMode) return;
-    const id = setInterval(() => setSlideIndex((p) => (p + 1) % ALBUM_SLIDES.length), ALBUM_SLIDE_INTERVAL_MS);
+    refreshAlbumPhotos();
+    const id = setInterval(
+      () => setSlideIndex((p) => (p + 1) % Math.max(albumPhotos.length, 1)),
+      ALBUM_SLIDE_INTERVAL_MS
+    );
     return () => clearInterval(id);
-  }, [isAlbumMode]);
+  }, [isAlbumMode, albumPhotos.length, refreshAlbumPhotos]);
 
   useEffect(() => {
     if (!showMedDone) return;
@@ -385,10 +398,15 @@ export function HomeScreen() {
   const medWidth = medProgress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   const sosHeight = sosProgress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
 
-  const currentSlide = ALBUM_SLIDES[slideIndex];
-  const resolvedAsset = Image.resolveAssetSource(currentSlide.source);
-  const slideAspectRatio =
-    resolvedAsset?.width && resolvedAsset?.height ? resolvedAsset.width / resolvedAsset.height : 1;
+  const currentSlide = albumPhotos[slideIndex % albumPhotos.length] ?? FALLBACK_ALBUM_PHOTOS[0];
+  let slideAspectRatio =
+    currentSlide.width && currentSlide.height ? currentSlide.width / currentSlide.height : 1;
+  if (typeof currentSlide.source === "number") {
+    const resolvedAsset = Image.resolveAssetSource(currentSlide.source);
+    if (resolvedAsset?.width && resolvedAsset?.height) {
+      slideAspectRatio = resolvedAsset.width / resolvedAsset.height;
+    }
+  }
   const isLandscapeSlide = slideAspectRatio > 1.05;
 
   const bannerTitle = nextEvent
@@ -592,8 +610,12 @@ export function HomeScreen() {
             <Text style={styles.albumTime}>{clock.timeLabel}</Text>
           </View>
           <View style={styles.albumBottomOverlay}>
-            <Text style={styles.albumCaption}>{currentSlide.caption}</Text>
-            <Text style={styles.albumSub}>{currentSlide.sub}</Text>
+            {currentSlide.caption ? (
+              <Text style={styles.albumCaption}>{currentSlide.caption}</Text>
+            ) : null}
+            {currentSlide.sub ? (
+              <Text style={styles.albumSub}>{currentSlide.sub}</Text>
+            ) : null}
             <View style={styles.albumTouchHint}>
               <Text style={styles.albumTouchHintText}>화면 터치 시 버튼 보기</Text>
             </View>

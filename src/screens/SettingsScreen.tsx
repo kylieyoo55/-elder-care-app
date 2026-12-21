@@ -1,12 +1,31 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { isDiscordConfigured, sendDiscordAlert } from "../services/discord";
 import { isElevenLabsConfigured, speakWithElevenLabs } from "../services/elevenlabs";
 import { isFirebaseConfigured } from "../services/firebase";
+import { loadLocalAlbumPhotos } from "../services/localAlbum";
 
 export function SettingsScreen() {
   const [testingVoice, setTestingVoice] = useState(false);
   const [testingDiscord, setTestingDiscord] = useState(false);
+  const [albumStatus, setAlbumStatus] = useState("확인 중...");
+  const [refreshingAlbum, setRefreshingAlbum] = useState(false);
+
+  const checkLocalAlbum = useCallback(async () => {
+    setRefreshingAlbum(true);
+    try {
+      const { sourceLabel } = await loadLocalAlbumPhotos();
+      setAlbumStatus(sourceLabel);
+    } catch {
+      setAlbumStatus("확인 실패");
+    } finally {
+      setRefreshingAlbum(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkLocalAlbum();
+  }, [checkLocalAlbum]);
 
   const handleTestVoice = async () => {
     setTestingVoice(true);
@@ -58,7 +77,20 @@ export function SettingsScreen() {
         <Text style={styles.statusRow}>
           Discord 가족방 알림: {isDiscordConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
         </Text>
+        <Text style={styles.statusRow}>
+          로컬 앨범: {albumStatus}
+        </Text>
       </View>
+
+      <TouchableOpacity
+        style={[styles.albumBtn, refreshingAlbum && styles.disabledBtn]}
+        onPress={checkLocalAlbum}
+        disabled={refreshingAlbum}
+      >
+        <Text style={styles.testBtnText}>
+          {refreshingAlbum ? "앨범 확인 중..." : "로컬 앨범 새로고침"}
+        </Text>
+      </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.testBtn, testingVoice && styles.disabledBtn]}
@@ -110,6 +142,13 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     borderRadius: 14,
     alignItems: "center",
+  },
+  albumBtn: {
+    backgroundColor: "#059669",
+    paddingVertical: 18,
+    borderRadius: 14,
+    alignItems: "center",
+    marginBottom: 12,
   },
   disabledBtn: { opacity: 0.6 },
   testBtnText: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },

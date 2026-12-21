@@ -25,6 +25,15 @@
         {
           "locationWhenInUsePermission": "택시 호출 및 긴급 상황 시 부모님의 현재 위치를 가족에게 전송하기 위해 위치 권한이 필요합니다."
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "디지털 앨범 모드에서 기기에 저장된 가족 사진을 보여주기 위해 사진 접근 권한이 필요합니다.",
+          "savePhotosPermission": "가족 사진을 저장하기 위해 사진 권한이 필요합니다.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": ["photo"]
+        }
       ]
     ],
     "ios": {
