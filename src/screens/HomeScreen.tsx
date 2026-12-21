@@ -19,11 +19,20 @@ import { Card3D, GradientColors } from "../components/Card3D";
 import { CalendarModal } from "../components/CalendarModal";
 import { FAMILY_CONTACTS } from "../config/family";
 import {
+  isDiscordConfigured,
+  notifyDiscordCallRequest,
+  notifyDiscordMedDone,
+  notifyDiscordScheduleAdded,
+  notifyDiscordSos,
+  notifyDiscordTaxiRequest,
+} from "../services/discord";
+import {
   isElevenLabsConfigured,
   speakWithElevenLabs,
   transcribeWithElevenLabs,
 } from "../services/elevenlabs";
 import { db, ensureSignedIn, logCaregiverEvent } from "../services/firebase";
+import { getCurrentLocationInfo } from "../services/location";
 import {
   CATEGORY_META,
   findPendingMedEvent,
@@ -103,7 +112,10 @@ export function HomeScreen() {
   const [medCountdown, setMedCountdown] = useState(3);
   const [taxiStep, setTaxiStep] = useState<"none" | "choose" | "status">("none");
   const [taxiDestination, setTaxiDestination] = useState<"집으로" | "병원으로">("병원으로");
+  const [taxiLocationText, setTaxiLocationText] = useState<string | null>(null);
+  const [taxiSending, setTaxiSending] = useState(false);
   const [showSosDone, setShowSosDone] = useState(false);
+  const [sosLocationText, setSosLocationText] = useState<string | null>(null);
 
   const medProgress = useRef(new Animated.Value(0)).current;
   const sosProgress = useRef(new Animated.Value(0)).current;
@@ -241,7 +253,8 @@ export function HomeScreen() {
   const handleCall = (contact: FamilyContact) => {
     setActiveContact(contact);
     setShowCallOverlay(true);
-    speak(`${contact.name}에게 전화를 연결합니다.`);
+    speak(`${contact.name}에게 연락했어요. 잠시 후 전화가 올 거예요.`);
+    notifyDiscordCallRequest(contact.name).catch(() => {});
     logCaregiverEvent({
       title: `📞 ${contact.name}에게 전화`,
       detail: `부모님께서 [${contact.name}] 버튼을 누르셨습니다.`,
@@ -259,6 +272,7 @@ export function HomeScreen() {
     setShowMedDone(true);
     const label = kind === "insulin" ? "인슐린 맞으셨다고" : "약 드셨다고";
     speak(`잘하셨어요! 가족에게 ${label} 알렸어요.`);
+    notifyDiscordMedDone(kind).catch(() => {});
     logCaregiverEvent({
       title: kind === "insulin" ? "✅ 인슐린 완료" : "✅ 약 복용 완료",
       detail: `부모님께서 ${kind === "insulin" ? "인슐린 투여" : "약 복용"} 완료를 알리셨습니다.`,
@@ -271,25 +285,49 @@ export function HomeScreen() {
     speak("어디로 가실까요? 집으로 가기 또는 병원으로 가기를 눌러주세요.");
   };
 
-  const handleRequestTaxi = (dest: "집으로" | "병원으로") => {
+  const handleRequestTaxi = async (dest: "집으로" | "병원으로") => {
     setTaxiDestination(dest);
     setTaxiStep("status");
-    speak(`${dest} 택시를 불렀습니다. 차량번호 12가 3456, 5분 뒤 도착 예정입니다.`);
-    logCaregiverEvent({
-      title: "🚕 택시 호출 요청",
-      detail: `목적지: [${dest}] — 차량번호 12가 3456 배차 안내`,
-      type: "warning",
-    }).catch(() => {});
+    setTaxiSending(true);
+    setTaxiLocationText("현재 위치를 확인하고 있어요...");
+    speak(`${dest} 택시 요청을 가족에게 보내고 있어요. 잠시만 기다려주세요.`);
+
+    try {
+      const loc = await getCurrentLocationInfo();
+      const addrText = loc ? loc.address : "위치 권한 없음 (주소 없이 전송)";
+      setTaxiLocationText(addrText);
+      await Promise.allSettled([
+        notifyDiscordTaxiRequest(dest, loc),
+        logCaregiverEvent({
+          title: "🚕 택시 호출 요청",
+          detail: `목적지: [${dest}] — 현재 위치: ${addrText}`,
+          type: "warning",
+        }),
+      ]);
+    } catch {
+      setTaxiLocationText("위치 확인 실패 (요청은 전송됨)");
+    } finally {
+      setTaxiSending(false);
+    }
   };
 
   const handleSosComplete = () => {
     setShowSosDone(true);
-    speak("가족에게 연락했어요. 잠시만 기다려주세요.");
-    logCaregiverEvent({
-      title: "🚨 긴급 호출 (SOS)",
-      detail: "부모님께서 아파요! 도와주세요 버튼을 누르셨습니다. 즉시 확인해주세요!",
-      type: "danger",
-    }).catch(() => {});
+    setSosLocationText("현재 위치를 확인하는 중...");
+    speak("가족에게 긴급 연락과 현재 위치를 보냈어요. 잠시만 기다려주세요.");
+
+    (async () => {
+      const loc = await getCurrentLocationInfo();
+      setSosLocationText(loc ? `📍 ${loc.address}` : "📍 위치 확인 불가 (알림만 전송됨)");
+      await Promise.allSettled([
+        notifyDiscordSos(loc),
+        logCaregiverEvent({
+          title: "🚨 긴급 호출 (SOS)",
+          detail: `부모님께서 긴급 버튼을 누르셨습니다. ${loc ? `위치: ${loc.address}` : "위치 확인 불가"}`,
+          type: "danger",
+        }),
+      ]);
+    })().catch(() => {});
   };
 
   // 🎤 말로 일정 올리기: 녹음 → ElevenLabs STT → 자동 분석 → 달력에 등록
@@ -315,6 +353,7 @@ export function HomeScreen() {
         setShowCalendar(true);
         setToast(`✅ ${whenLabel} "${created.title}" 일정에 올렸어요`);
         speak(`${formatDateKo(created.date)} ${formatTimeSpoken(created.time)} ${created.title}, 일정에 올렸어요.`);
+        notifyDiscordScheduleAdded(whenLabel, created.title, text).catch(() => {});
         logCaregiverEvent({
           title: "📅 새 일정 등록",
           detail: `"${text}" → ${whenLabel} ${created.title}`,
@@ -596,7 +635,9 @@ export function HomeScreen() {
             <Text style={styles.callConnecting}>연결 중입니다...</Text>
             <Text style={styles.callTarget}>{activeContact?.name}</Text>
             <Text style={styles.callSub}>
-              {activeContact?.phone ? "가족에게 전화를 겁니다" : "전화번호가 아직 등록되지 않았어요"}
+              {isDiscordConfigured
+                ? "디스코드 가족방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
+                : "가족에게 연락 요청을 보냈어요"}
             </Text>
           </View>
           {activeContact ? <Image source={{ uri: activeContact.photo }} style={styles.callAvatar} /> : null}
@@ -660,14 +701,30 @@ export function HomeScreen() {
               </TouchableOpacity>
             </View>
             <View style={styles.cloudBanner}>
-              <Text style={styles.cloudMainText}>차량번호 12가 3456</Text>
-              <Text style={styles.cloudSubText}>{taxiDestination} · 5분 뒤 도착 예정</Text>
+              <Text style={styles.cloudMainText}>
+                {taxiSending ? "위치 전송 중..." : `${taxiDestination} 택시 요청 완료`}
+              </Text>
+              <Text style={styles.cloudSubText}>
+                📍 {taxiLocationText ?? "현재 위치를 확인하고 있어요..."}
+              </Text>
+              <View style={styles.discordBadge}>
+                <Text style={styles.discordBadgeText}>
+                  {isDiscordConfigured
+                    ? "디스코드 가족방에 위치 전송됨"
+                    : "디스코드 웹훅 미설정"}
+                </Text>
+              </View>
             </View>
             <View style={styles.taxiGrid}>
               <View style={styles.taxiGridRow}>
                 <TouchableOpacity
                   style={styles.taxiWhiteCard}
-                  onPress={() => Alert.alert("택시 출발", "차량번호 12가 3456 택시가 출발했습니다.")}
+                  onPress={() =>
+                    Alert.alert(
+                      "택시 요청 상태",
+                      `${taxiDestination} 택시 요청이 전송되었습니다.\n현재 위치: ${taxiLocationText ?? "확인 중"}`
+                    )
+                  }
                 >
                   <Text style={styles.taxiCardEmoji}>🚕</Text>
                   <Text style={styles.taxiCardLabel}>택시 출발</Text>
@@ -675,7 +732,9 @@ export function HomeScreen() {
                 <TouchableOpacity
                   style={styles.taxiWhiteCard}
                   onPress={() =>
-                    speak(`차량번호 12가 3456 택시가 ${taxiDestination} 가기 위해 5분 뒤 도착 예정입니다.`)
+                    speak(
+                      `${taxiDestination} 택시 요청을 보냈습니다. 현재 위치는 ${taxiLocationText ?? "확인 중"} 입니다.`
+                    )
                   }
                 >
                   <Text style={styles.taxiCardEmoji}>🔊</Text>
@@ -722,6 +781,11 @@ export function HomeScreen() {
           <Text style={[styles.doneBody, { color: "#FEE2E2" }]}>
             긴급 알림을 보냈습니다.{"\n"}잠시만 기다려주세요.
           </Text>
+          {sosLocationText ? (
+            <View style={styles.sosLocationPill}>
+              <Text style={styles.sosLocationText}>{sosLocationText}</Text>
+            </View>
+          ) : null}
           <TouchableOpacity style={styles.sosCloseBtn} onPress={() => setShowSosDone(false)}>
             <Text style={styles.sosCloseText}>괜찮아졌어요 (돌아가기)</Text>
           </TouchableOpacity>
@@ -843,6 +907,8 @@ const styles = StyleSheet.create({
   countdownPill: { marginTop: 28, fontSize: 17, fontWeight: "700", color: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.3)", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999, overflow: "hidden" },
   sosCloseBtn: { marginTop: 32, width: "100%", paddingVertical: 20, borderRadius: 24, backgroundColor: "#FFFFFF", alignItems: "center" },
   sosCloseText: { fontSize: 22, fontWeight: "900", color: "#B91C1C" },
+  sosLocationPill: { marginTop: 20, backgroundColor: "rgba(127,29,29,0.7)", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 16 },
+  sosLocationText: { fontSize: 16, fontWeight: "700", color: "#FFFFFF", textAlign: "center" },
 
   taxiChooseOverlay: { flex: 1, backgroundColor: "#FFFBEB", justifyContent: "space-between", padding: 24 },
   taxiBigEmoji: { fontSize: 56 },
@@ -862,8 +928,10 @@ const styles = StyleSheet.create({
   donePill: { backgroundColor: "#FFFFFF", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999 },
   donePillText: { fontSize: 16, fontWeight: "800", color: "#111827" },
   cloudBanner: { backgroundColor: "#FFFFFF", borderRadius: 40, paddingVertical: 24, paddingHorizontal: 20, alignItems: "center", marginVertical: 10 },
-  cloudMainText: { fontSize: 30, fontWeight: "900", color: "#111827" },
-  cloudSubText: { fontSize: 20, fontWeight: "800", color: "#1F2937", marginTop: 6 },
+  cloudMainText: { fontSize: 26, fontWeight: "900", color: "#111827", textAlign: "center" },
+  cloudSubText: { fontSize: 18, fontWeight: "700", color: "#1F2937", marginTop: 6, textAlign: "center" },
+  discordBadge: { marginTop: 10, backgroundColor: "#EEF2FF", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 999 },
+  discordBadgeText: { fontSize: 13, fontWeight: "800", color: "#4338CA" },
   taxiGrid: { flex: 1, gap: 14, marginVertical: 10 },
   taxiGridRow: { flex: 1, flexDirection: "row", gap: 14 },
   taxiWhiteCard: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 24, alignItems: "center", justifyContent: "center", padding: 12 },

@@ -19,6 +19,12 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "택시 호출 및 긴급 상황 시 부모님의 현재 위치를 가족에게 전송하기 위해 위치 권한이 필요합니다."
+        }
       ]
     ],
     "ios": {
@@ -30,7 +36,9 @@
       "package": "com.kylieyoo55.eldercare",
       "versionCode": 1,
       "permissions": [
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "extra": {

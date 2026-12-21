@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { isDiscordConfigured, sendDiscordAlert } from "../services/discord";
 import { isElevenLabsConfigured, speakWithElevenLabs } from "../services/elevenlabs";
 import { isFirebaseConfigured } from "../services/firebase";
 
 export function SettingsScreen() {
   const [testingVoice, setTestingVoice] = useState(false);
+  const [testingDiscord, setTestingDiscord] = useState(false);
 
   const handleTestVoice = async () => {
     setTestingVoice(true);
@@ -15,6 +17,27 @@ export function SettingsScreen() {
       Alert.alert("음성 테스트", message);
     } finally {
       setTestingVoice(false);
+    }
+  };
+
+  const handleTestDiscord = async () => {
+    if (!isDiscordConfigured) {
+      Alert.alert("Discord 테스트", "EXPO_PUBLIC_DISCORD_WEBHOOK_URL이 설정되지 않았습니다.");
+      return;
+    }
+    setTestingDiscord(true);
+    try {
+      await sendDiscordAlert({
+        title: "🔔 Discord 알림 연결 테스트",
+        description: "오늘의 안부 효도앱에서 디스코드 가족방 알림이 정상적으로 연결되었습니다!",
+        color: 0x3b82f6,
+      });
+      Alert.alert("Discord 테스트", "가족방으로 테스트 알림을 보냈습니다!");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Discord 테스트 전송에 실패했습니다.";
+      Alert.alert("Discord 테스트", message);
+    } finally {
+      setTestingDiscord(false);
     }
   };
 
@@ -32,6 +55,9 @@ export function SettingsScreen() {
         <Text style={styles.statusRow}>
           ElevenLabs API: {isElevenLabsConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
         </Text>
+        <Text style={styles.statusRow}>
+          Discord 가족방 알림: {isDiscordConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
+        </Text>
       </View>
 
       <TouchableOpacity
@@ -41,6 +67,16 @@ export function SettingsScreen() {
       >
         <Text style={styles.testBtnText}>
           {testingVoice ? "음성 재생 중..." : "ElevenLabs 음성 테스트"}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.discordBtn, testingDiscord && styles.disabledBtn]}
+        onPress={handleTestDiscord}
+        disabled={testingDiscord}
+      >
+        <Text style={styles.testBtnText}>
+          {testingDiscord ? "전송 중..." : "Discord 테스트 알림 보내기"}
         </Text>
       </TouchableOpacity>
     </View>
@@ -64,6 +100,13 @@ const styles = StyleSheet.create({
   statusRow: { fontSize: 17, color: "#374151", marginBottom: 6 },
   testBtn: {
     backgroundColor: "#2563EB",
+    paddingVertical: 18,
+    borderRadius: 14,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  discordBtn: {
+    backgroundColor: "#5865F2",
     paddingVertical: 18,
     borderRadius: 14,
     alignItems: "center",
