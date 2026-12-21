@@ -4,12 +4,29 @@ const COLOR_INFO = 0x3b82f6;
 const COLOR_SUCCESS = 0x10b981;
 const COLOR_WARNING = 0xf59e0b;
 const COLOR_DANGER = 0xdc2626;
+const COLOR_MESSAGE = 0x8b5cf6;
+
+export interface DiscordReply {
+  id: string;
+  authorName: string;
+  content: string;
+  timestamp: string;
+}
 
 export function getDiscordWebhookUrl(): string {
   return process.env.EXPO_PUBLIC_DISCORD_WEBHOOK_URL?.trim() ?? "";
 }
 
+export function getDiscordBotConfig() {
+  const botToken = process.env.EXPO_PUBLIC_DISCORD_BOT_TOKEN?.trim() ?? "";
+  const channelId = process.env.EXPO_PUBLIC_DISCORD_CHANNEL_ID?.trim() ?? "";
+  return { botToken, channelId };
+}
+
 export const isDiscordConfigured = Boolean(getDiscordWebhookUrl());
+export const isDiscordReplyConfigured = Boolean(
+  getDiscordBotConfig().botToken && getDiscordBotConfig().channelId
+);
 
 export interface DiscordEmbedField {
   name: string;
@@ -143,4 +160,72 @@ export async function notifyDiscordScheduleAdded(
       { name: "음성 원문", value: rawText },
     ],
   });
+}
+
+export async function notifyDiscordVoiceMessage(text: string): Promise<boolean> {
+  return sendDiscordAlert({
+    content: "@everyone",
+    title: "💬 부모님 음성 메시지",
+    description: text,
+    color: COLOR_MESSAGE,
+    fields: [
+      {
+        name: "💡 답장 방법",
+        value: "이 채널에 바로 답장하시면 부모님 화면 맨 앞에 크게 뜨고 음성으로 읽어드려요!",
+      },
+    ],
+  });
+}
+
+interface RawDiscordMessage {
+  id: string;
+  content?: string;
+  timestamp: string;
+  webhook_id?: string;
+  author?: {
+    bot?: boolean;
+    username?: string;
+    global_name?: string | null;
+  };
+}
+
+/**
+ * Fetches the most recent human (non-bot, non-webhook) reply from the Discord family channel.
+ */
+export async function fetchLatestFamilyReply(): Promise<DiscordReply | null> {
+  const { botToken, channelId } = getDiscordBotConfig();
+  if (!botToken || !channelId) return null;
+
+  try {
+    const response = await fetch(
+      `https://discord.com/api/v10/channels/${channelId}/messages?limit=10`,
+      {
+        headers: {
+          Authorization: `Bot ${botToken}`,
+        },
+      }
+    );
+    if (!response.ok) return null;
+
+    const messages = (await response.json()) as RawDiscordMessage[];
+    if (!Array.isArray(messages)) return null;
+
+    const reply = messages.find(
+      (m) =>
+        !m.webhook_id &&
+        !m.author?.bot &&
+        typeof m.content === "string" &&
+        m.content.trim().length > 0
+    );
+    if (!reply || !reply.content) return null;
+
+    return {
+      id: reply.id,
+      authorName: reply.author?.global_name || reply.author?.username || "가족",
+      content: reply.content.trim(),
+      timestamp: reply.timestamp,
+    };
+  } catch {
+    return null;
+  }
 }

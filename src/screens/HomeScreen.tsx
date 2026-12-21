@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { Audio } from "expo-av";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
@@ -20,12 +21,16 @@ import { Card3D, GradientColors } from "../components/Card3D";
 import { CalendarModal } from "../components/CalendarModal";
 import { FAMILY_CONTACTS } from "../config/family";
 import {
+  DiscordReply,
+  fetchLatestFamilyReply,
   isDiscordConfigured,
+  isDiscordReplyConfigured,
   notifyDiscordCallRequest,
   notifyDiscordMedDone,
   notifyDiscordScheduleAdded,
   notifyDiscordSos,
   notifyDiscordTaxiRequest,
+  notifyDiscordVoiceMessage,
 } from "../services/discord";
 import {
   isElevenLabsConfigured,
@@ -53,6 +58,7 @@ import { SettingsScreen } from "./SettingsScreen";
 const HOLD_DURATION_MS = 1000;
 const INACTIVITY_TIMEOUT_MS = 3 * 60 * 1000;
 const ALBUM_SLIDE_INTERVAL_MS = 6000;
+const LAST_REPLY_ID_KEY = "@elder_care_last_reply_id_v1";
 
 const BG: GradientColors = ["#E4F0DD", "#B9D3AD", "#7FA56F"];
 const GLASS: GradientColors = ["#FFFFFF", "#EEF5EA"];
@@ -60,6 +66,7 @@ const INSULIN_COLORS: GradientColors = ["#4ADE9C", "#0F9D6B"];
 const MEDICINE_COLORS: GradientColors = ["#7DB5FF", "#2F6FE0"];
 const TAXI_COLORS: GradientColors = ["#FFD65C", "#F2A516"];
 const SCHEDULE_COLORS: GradientColors = ["#FFFFFF", "#E9EEFF"];
+const MSG_COLORS: GradientColors = ["#8B5CF6", "#6D28D9"];
 const MIC_COLORS: GradientColors = ["#3B4A3B", "#1B261B"];
 const MIC_REC_COLORS: GradientColors = ["#FF7A7A", "#D92D2D"];
 const SOS_COLORS: GradientColors = ["#FF6B6B", "#D81F1F"];
@@ -100,7 +107,12 @@ export function HomeScreen() {
   const [showSettings, setShowSettings] = useState(false);
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [msgRecording, setMsgRecording] = useState<Audio.Recording | null>(null);
+  const [msgSending, setMsgSending] = useState(false);
+  const [latestReply, setLatestReply] = useState<DiscordReply | null>(null);
+  const [showReplyPopup, setShowReplyPopup] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const lastSeenReplyIdRef = useRef<string | null>(null);
 
   const [medOverride, setMedOverride] = useState<MedKind | null>(null);
   const [activeContact, setActiveContact] = useState<FamilyContact | null>(null);
@@ -144,6 +156,9 @@ export function HomeScreen() {
     showSettings ||
     Boolean(recording) ||
     processing ||
+    Boolean(msgRecording) ||
+    msgSending ||
+    showReplyPopup ||
     Boolean(activeAlert);
 
   const resetInactivityTimer = useCallback(() => {
@@ -209,14 +224,57 @@ export function HomeScreen() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  // 보호자 원격 알림 수신 → 앨범 종료 + 큰 글씨 알림 + 음성 안내
+  const handleIncomingReply = useCallback(
+    (reply: DiscordReply) => {
+      setLatestReply(reply);
+      if (reply.id !== lastSeenReplyIdRef.current) {
+        lastSeenReplyIdRef.current = reply.id;
+        AsyncStorage.setItem(LAST_REPLY_ID_KEY, reply.id).catch(() => {});
+        setIsAlbumMode(false);
+        setShowReplyPopup(true);
+        speak(`${reply.authorName}님에게서 답장이 왔어요. ${reply.content}`);
+      }
+    },
+    [speak]
+  );
+
+  // 저장된 마지막 답장 ID 로드
+  useEffect(() => {
+    AsyncStorage.getItem(LAST_REPLY_ID_KEY)
+      .then((savedId) => {
+        if (savedId) lastSeenReplyIdRef.current = savedId;
+      })
+      .catch(() => {});
+  }, []);
+
+  // 디스코드 가족방 답장 8초 간격 폴링
+  useEffect(() => {
+    if (!isDiscordReplyConfigured) return;
+    let cancelled = false;
+    const check = () => {
+      fetchLatestFamilyReply()
+        .then((reply) => {
+          if (reply && !cancelled) handleIncomingReply(reply);
+        })
+        .catch(() => {});
+    };
+    check();
+    const id = setInterval(check, 8000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [handleIncomingReply]);
+
+  // 보호자 원격 알림 및 Firestore 답장 수신 → 앨범 종료 + 큰 글씨 알림 + 음성 안내
   useEffect(() => {
     if (!db) return;
-    let unsubscribe: (() => void) | undefined;
+    let unsubscribeAlert: (() => void) | undefined;
+    let unsubscribeReply: (() => void) | undefined;
     ensureSignedIn()
       .then((uid) => {
         if (!db || !uid) return;
-        unsubscribe = onSnapshot(doc(db, "elders", uid, "alerts", "active"), (snapshot) => {
+        unsubscribeAlert = onSnapshot(doc(db, "elders", uid, "alerts", "active"), (snapshot) => {
           if (!snapshot.exists()) return;
           const data = snapshot.data();
           if (!data?.active || !data?.title) return;
@@ -234,12 +292,24 @@ export function HomeScreen() {
           setActiveAlert(next);
           speak(next.speech);
         });
+        unsubscribeReply = onSnapshot(doc(db, "elders", uid, "messages", "latest"), (snapshot) => {
+          if (!snapshot.exists()) return;
+          const data = snapshot.data();
+          if (!data?.id || !data?.content) return;
+          handleIncomingReply({
+            id: String(data.id),
+            authorName: String(data.authorName || "가족"),
+            content: String(data.content),
+            timestamp: String(data.timestamp || new Date().toISOString()),
+          });
+        });
       })
       .catch(() => {});
     return () => {
-      if (unsubscribe) unsubscribe();
+      if (unsubscribeAlert) unsubscribeAlert();
+      if (unsubscribeReply) unsubscribeReply();
     };
-  }, [speak]);
+  }, [speak, handleIncomingReply]);
 
   const toggleVoice = () => {
     const next = !voiceEnabled;
@@ -374,7 +444,7 @@ export function HomeScreen() {
   // 🎤 말로 일정 올리기: 녹음 → ElevenLabs STT → 자동 분석 → 달력에 등록
   const handleVoiceSchedule = async () => {
     resetInactivityTimer();
-    if (processing) return;
+    if (processing || msgSending || Boolean(msgRecording)) return;
 
     if (recording) {
       setProcessing(true);
@@ -413,6 +483,50 @@ export function HomeScreen() {
       speak("일정을 말씀해 주세요. 예를 들면, 내일 오후 3시 병원 가는 날.");
       const rec = await startVoiceRecording();
       setRecording(rec);
+    } catch (error) {
+      Alert.alert("마이크 오류", error instanceof Error ? error.message : "녹음을 시작할 수 없어요.");
+    }
+  };
+
+  // 💬 말로 가족에게 메시지 보내기: 녹음 → ElevenLabs STT → 디스코드 가족방 자동 전송
+  const handleVoiceMessage = async () => {
+    resetInactivityTimer();
+    if (msgSending || Boolean(recording) || processing) return;
+
+    if (msgRecording) {
+      setMsgSending(true);
+      try {
+        const { uri } = await stopVoiceRecording(msgRecording);
+        setMsgRecording(null);
+        if (!isElevenLabsConfigured) {
+          throw new Error("음성 인식 설정(ElevenLabs API 키)이 필요합니다.");
+        }
+        const text = await transcribeWithElevenLabs(uri);
+        if (!text) throw new Error("목소리를 알아듣지 못했어요. 다시 한 번 말씀해 주세요.");
+
+        await Promise.allSettled([
+          notifyDiscordVoiceMessage(text),
+          logCaregiverEvent({
+            title: "💬 부모님 음성 메시지",
+            detail: text,
+            type: "info",
+          }),
+        ]);
+        setToast(`💬 가족에게 보냈어요: "${text}"`);
+        speak("가족에게 메시지를 잘 보냈어요.");
+      } catch (error) {
+        setMsgRecording(null);
+        Alert.alert("메시지 보내기", error instanceof Error ? error.message : "메시지를 보내지 못했어요.");
+      } finally {
+        setMsgSending(false);
+      }
+      return;
+    }
+
+    try {
+      speak("가족에게 보낼 말씀을 해주세요. 다 말씀하시면 한 번 더 눌러주세요.");
+      const rec = await startVoiceRecording();
+      setMsgRecording(rec);
     } catch (error) {
       Alert.alert("마이크 오류", error instanceof Error ? error.message : "녹음을 시작할 수 없어요.");
     }
@@ -499,6 +613,27 @@ export function HomeScreen() {
         <Text style={{ fontSize: 20 }}>🔊</Text>
       </Pressable>
 
+      {latestReply ? (
+        <Pressable
+          style={styles.replyBanner}
+          onPress={() => {
+            setShowReplyPopup(true);
+            speak(`${latestReply.authorName}님에게서 온 답장입니다. ${latestReply.content}`);
+          }}
+        >
+          <View style={styles.replyBannerIcon}>
+            <Text style={{ fontSize: 22 }}>💌</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.replyBannerAuthor}>{latestReply.authorName}의 답장</Text>
+            <Text style={styles.replyBannerText} numberOfLines={2}>
+              {latestReply.content}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 18 }}>🔊</Text>
+        </Pressable>
+      ) : null}
+
       {toast ? (
         <View style={styles.toast}>
           <Text style={styles.toastText}>{toast}</Text>
@@ -568,11 +703,23 @@ export function HomeScreen() {
           </Card3D>
         </View>
 
-        {/* 셋째 줄: 일정 달력 + 택시 부르기 (노란색) */}
+        {/* 셋째 줄: 일정 달력 + 메시지 + 택시 (노란색) */}
         <View style={[styles.gridRow, { height: 92 }]}>
           <Card3D colors={SCHEDULE_COLORS} style={styles.flexCard} radius={26} onPress={openCalendar}>
             <Text style={styles.barEmoji}>📅</Text>
-            <Text style={styles.barTitle}>일정 달력</Text>
+            <Text style={styles.barTitleSmall} numberOfLines={1}>일정 달력</Text>
+          </Card3D>
+          <Card3D
+            colors={msgRecording ? MIC_REC_COLORS : MSG_COLORS}
+            borderColor="rgba(255,255,255,0.45)"
+            style={styles.flexCard}
+            radius={26}
+            onPress={handleVoiceMessage}
+          >
+            <Text style={styles.barEmoji}>{msgSending ? "⏳" : msgRecording ? "⏹" : "💬"}</Text>
+            <Text style={styles.barTitleLightSmall} numberOfLines={1}>
+              {msgSending ? "전송 중" : msgRecording ? "보내기" : "메시지"}
+            </Text>
           </Card3D>
           <Card3D
             colors={TAXI_COLORS}
@@ -582,7 +729,7 @@ export function HomeScreen() {
             onPress={handleOpenTaxi}
           >
             <Text style={styles.barEmoji}>🚕</Text>
-            <Text style={[styles.barTitle, { color: "#3B2A00" }]}>택시 부르기</Text>
+            <Text style={[styles.barTitleSmall, { color: "#3B2A00" }]} numberOfLines={1}>택시</Text>
           </Card3D>
         </View>
       </View>
@@ -649,6 +796,35 @@ export function HomeScreen() {
             </View>
           </View>
         </Pressable>
+      </Modal>
+
+      {/* 가족 답장 큰 글씨 팝업 */}
+      <Modal visible={Boolean(showReplyPopup && latestReply)} animationType="fade" transparent={true}>
+        <View style={styles.reminderBackdrop}>
+          <View style={styles.replyPopupCard}>
+            <Text style={styles.reminderEmoji}>💌</Text>
+            <View style={styles.replyPopupBadge}>
+              <Text style={styles.replyPopupBadgeText}>{latestReply?.authorName}의 답장</Text>
+            </View>
+            <Text style={styles.replyPopupText}>{latestReply?.content}</Text>
+            <TouchableOpacity
+              style={styles.replyListenBtn}
+              onPress={() => {
+                if (latestReply) {
+                  speak(`${latestReply.authorName}님의 답장입니다. ${latestReply.content}`);
+                }
+              }}
+            >
+              <Text style={styles.replyListenText}>🔊 다시 듣기</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.replyCloseBtn}
+              onPress={() => setShowReplyPopup(false)}
+            >
+              <Text style={styles.replyCloseText}>✓ 잘 봤어요 (닫기)</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* 큰 글씨 원격 알림 */}
@@ -909,6 +1085,27 @@ const styles = StyleSheet.create({
   bannerWhen: { fontSize: 13, fontWeight: "800", color: "#4B6B44" },
   bannerTitle: { fontSize: 20, fontWeight: "900", color: "#1F2D1F" },
 
+  replyBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#F5F3FF",
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: "#A78BFA",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    shadowColor: "#4C1D95",
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  replyBannerIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#DDD6FE", alignItems: "center", justifyContent: "center" },
+  replyBannerAuthor: { fontSize: 13, fontWeight: "800", color: "#5B21B6" },
+  replyBannerText: { fontSize: 18, fontWeight: "900", color: "#1E1B4B", lineHeight: 24 },
+
   toast: { backgroundColor: "#1F2D1F", borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 10 },
   toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", textAlign: "center" },
 
@@ -935,6 +1132,8 @@ const styles = StyleSheet.create({
   barEmoji: { fontSize: 30 },
   barTitle: { fontSize: 19, fontWeight: "900", color: "#1F2D1F", marginTop: 2 },
   barTitleLight: { fontSize: 19, fontWeight: "900", color: "#FFFFFF", marginTop: 2 },
+  barTitleSmall: { fontSize: 16, fontWeight: "900", color: "#1F2D1F", marginTop: 2 },
+  barTitleLightSmall: { fontSize: 16, fontWeight: "900", color: "#FFFFFF", marginTop: 2 },
 
   settingsClose: { margin: 20, backgroundColor: "#1F2D1F", borderRadius: 999, paddingVertical: 16, alignItems: "center" },
   settingsCloseText: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
@@ -964,6 +1163,15 @@ const styles = StyleSheet.create({
   reminderOkText: { fontSize: 26, fontWeight: "900", color: "#FFFFFF" },
   reminderLaterBtn: { marginTop: 12, width: "100%", backgroundColor: "#F1F5F9", borderRadius: 16, paddingVertical: 14, alignItems: "center" },
   reminderLaterText: { fontSize: 18, fontWeight: "700", color: "#334155" },
+
+  replyPopupCard: { backgroundColor: "#FFFFFF", borderRadius: 28, padding: 24, alignItems: "center", borderWidth: 5, borderColor: "#8B5CF6" },
+  replyPopupBadge: { backgroundColor: "#EDE9FE", paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999, marginBottom: 14 },
+  replyPopupBadgeText: { fontSize: 18, fontWeight: "800", color: "#5B21B6" },
+  replyPopupText: { fontSize: 28, fontWeight: "900", color: "#0F172A", textAlign: "center", lineHeight: 38, marginBottom: 6 },
+  replyListenBtn: { marginTop: 18, width: "100%", backgroundColor: "#8B5CF6", borderRadius: 20, paddingVertical: 16, alignItems: "center" },
+  replyListenText: { fontSize: 22, fontWeight: "900", color: "#FFFFFF" },
+  replyCloseBtn: { marginTop: 12, width: "100%", backgroundColor: "#1F2D1F", borderRadius: 20, paddingVertical: 18, alignItems: "center" },
+  replyCloseText: { fontSize: 22, fontWeight: "900", color: "#FFFFFF" },
 
   callOverlay: { flex: 1, backgroundColor: "#1F3A1C", justifyContent: "space-between", alignItems: "center", padding: 32 },
   hiddenCallWebView: { width: 1, height: 1, opacity: 0, position: "absolute" },

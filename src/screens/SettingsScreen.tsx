@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { isDiscordConfigured, sendDiscordAlert } from "../services/discord";
+import {
+  isDiscordConfigured,
+  isDiscordReplyConfigured,
+  sendDiscordAlert,
+} from "../services/discord";
 import { isElevenLabsConfigured, speakWithElevenLabs } from "../services/elevenlabs";
 import { isFirebaseConfigured } from "../services/firebase";
 import { loadLocalAlbumPhotos } from "../services/localAlbum";
@@ -76,6 +80,9 @@ export function SettingsScreen() {
         </Text>
         <Text style={styles.statusRow}>
           Discord 가족방 알림: {isDiscordConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
+        </Text>
+        <Text style={styles.statusRow}>
+          Discord 답장 수신(봇): {isDiscordReplyConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
         </Text>
         <Text style={styles.statusRow}>
           로컬 앨범: {albumStatus}
