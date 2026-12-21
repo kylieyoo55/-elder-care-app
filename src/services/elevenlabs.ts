@@ -3,6 +3,10 @@ import * as FileSystem from "expo-file-system";
 
 const DEFAULT_VOICE_ID = "EXAVITQu4vr4xnSDxMaL";
 
+let activeSound: Audio.Sound | null = null;
+let activeFileUri: string | null = null;
+let playbackSeq = 0;
+
 export function getElevenLabsConfig() {
   const apiKey = process.env.EXPO_PUBLIC_ELEVENLABS_API_KEY?.trim() ?? "";
   const voiceId = process.env.EXPO_PUBLIC_ELEVENLABS_VOICE_ID?.trim() || DEFAULT_VOICE_ID;
@@ -10,6 +14,34 @@ export function getElevenLabsConfig() {
 }
 
 export const isElevenLabsConfigured = Boolean(getElevenLabsConfig().apiKey);
+
+/**
+ * Stops any currently playing or in-flight ElevenLabs TTS audio immediately.
+ */
+export async function stopSpeaking(): Promise<void> {
+  playbackSeq += 1;
+  const soundToUnload = activeSound;
+  const fileToDelete = activeFileUri;
+  activeSound = null;
+  activeFileUri = null;
+
+  if (soundToUnload) {
+    try {
+      await soundToUnload.stopAsync();
+    } catch {
+      // Ignore if already stopped
+    }
+    try {
+      await soundToUnload.unloadAsync();
+    } catch {
+      // Ignore if already unloaded
+    }
+  }
+
+  if (fileToDelete) {
+    FileSystem.deleteAsync(fileToDelete, { idempotent: true }).catch(() => {});
+  }
+}
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -30,12 +62,16 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 
 /**
  * Generates Korean/multilingual speech via ElevenLabs TTS and plays it on the device.
+ * Automatically cancels any previous playing or pending TTS audio so voices never overlap.
  */
 export async function speakWithElevenLabs(text: string): Promise<void> {
   const { apiKey, voiceId } = getElevenLabsConfig();
   if (!apiKey) {
     throw new Error("EXPO_PUBLIC_ELEVENLABS_API_KEY가 설정되지 않았습니다.");
   }
+
+  await stopSpeaking();
+  const mySeq = playbackSeq;
 
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
     method: "POST",
@@ -54,18 +90,27 @@ export async function speakWithElevenLabs(text: string): Promise<void> {
     }),
   });
 
+  if (mySeq !== playbackSeq) return;
+
   if (!response.ok) {
     const errText = await response.text().catch(() => "");
     throw new Error(`ElevenLabs TTS 오류 (${response.status}): ${errText || "요청 실패"}`);
   }
 
   const audioBuffer = await response.arrayBuffer();
+  if (mySeq !== playbackSeq) return;
+
   const base64Audio = arrayBufferToBase64(audioBuffer);
-  const fileUri = `${FileSystem.cacheDirectory ?? ""}elevenlabs_tts_${Date.now()}.mp3`;
+  const fileUri = `${FileSystem.cacheDirectory ?? ""}elevenlabs_tts_${Date.now()}_${mySeq}.mp3`;
 
   await FileSystem.writeAsStringAsync(fileUri, base64Audio, {
     encoding: FileSystem.EncodingType.Base64,
   });
+
+  if (mySeq !== playbackSeq) {
+    FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
+    return;
+  }
 
   await Audio.setAudioModeAsync({
     allowsRecordingIOS: false,
@@ -73,8 +118,22 @@ export async function speakWithElevenLabs(text: string): Promise<void> {
   });
 
   const { sound } = await Audio.Sound.createAsync({ uri: fileUri }, { shouldPlay: true });
+
+  if (mySeq !== playbackSeq) {
+    sound.unloadAsync().catch(() => {});
+    FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
+    return;
+  }
+
+  activeSound = sound;
+  activeFileUri = fileUri;
+
   sound.setOnPlaybackStatusUpdate((status) => {
     if (status.isLoaded && status.didJustFinish) {
+      if (activeSound === sound) {
+        activeSound = null;
+        activeFileUri = null;
+      }
       sound.unloadAsync().catch(() => {});
       FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
     }

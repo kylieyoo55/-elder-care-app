@@ -35,6 +35,7 @@ import {
 import {
   isElevenLabsConfigured,
   speakWithElevenLabs,
+  stopSpeaking,
   transcribeWithElevenLabs,
 } from "../services/elevenlabs";
 import { db, ensureSignedIn, logCaregiverEvent } from "../services/firebase";
@@ -314,7 +315,9 @@ export function HomeScreen() {
   const toggleVoice = () => {
     const next = !voiceEnabled;
     setVoiceEnabled(next);
-    if (next && isElevenLabsConfigured) speakWithElevenLabs("음성 안내가 켜졌습니다.").catch(() => {});
+    if (!next) {
+      stopSpeaking().catch(() => {});
+    }
   };
 
   const startHold = (anim: Animated.Value, onComplete: () => void) => {
@@ -337,12 +340,12 @@ export function HomeScreen() {
   };
 
   const handleCall = async (contact: FamilyContact) => {
+    stopSpeaking().catch(() => {});
     setActiveContact(contact);
     setShowCallOverlay(true);
 
     if (contact.phone) {
       setCallRoomUrl(null);
-      speak(`${contact.name}에게 전화를 연결합니다.`);
       notifyDiscordCallRequest(contact.name).catch(() => {});
       logCaregiverEvent({
         title: `📞 ${contact.name}에게 전화`,
@@ -365,7 +368,6 @@ export function HomeScreen() {
 
     const room = createCallRoom(contact.id);
     setCallRoomUrl(room.parentUrl);
-    speak(`${contact.name}에게 전화를 걸고 있어요. 잠시만 기다려주세요.`);
     notifyDiscordCallRequest(contact.name, room.familyJoinUrl).catch(() => {});
     logCaregiverEvent({
       title: `📞 ${contact.name}에게 무료 통화 요청`,
@@ -381,8 +383,6 @@ export function HomeScreen() {
     setMedOverride(null);
     setMedDoneKind(kind);
     setShowMedDone(true);
-    const label = kind === "insulin" ? "인슐린 맞으셨다고" : "약 드셨다고";
-    speak(`잘하셨어요! 가족에게 ${label} 알렸어요.`);
     notifyDiscordMedDone(kind).catch(() => {});
     logCaregiverEvent({
       title: kind === "insulin" ? "✅ 인슐린 완료" : "✅ 약 복용 완료",
@@ -393,7 +393,6 @@ export function HomeScreen() {
 
   const handleOpenTaxi = () => {
     setTaxiStep("choose");
-    speak("어디로 가실까요? 집으로 가기 또는 병원으로 가기를 눌러주세요.");
   };
 
   const handleRequestTaxi = async (dest: "집으로" | "병원으로") => {
@@ -401,7 +400,6 @@ export function HomeScreen() {
     setTaxiStep("status");
     setTaxiSending(true);
     setTaxiLocationText("현재 위치를 확인하고 있어요...");
-    speak(`${dest} 택시 요청을 가족에게 보내고 있어요. 잠시만 기다려주세요.`);
 
     try {
       const loc = await getCurrentLocationInfo();
@@ -425,7 +423,6 @@ export function HomeScreen() {
   const handleSosComplete = () => {
     setShowSosDone(true);
     setSosLocationText("현재 위치를 확인하는 중...");
-    speak("가족에게 긴급 연락과 현재 위치를 보냈어요. 잠시만 기다려주세요.");
 
     (async () => {
       const loc = await getCurrentLocationInfo();
@@ -463,7 +460,6 @@ export function HomeScreen() {
         setFocusDate(created.date);
         setShowCalendar(true);
         setToast(`✅ ${whenLabel} "${created.title}" 일정에 올렸어요`);
-        speak(`${formatDateKo(created.date)} ${formatTimeSpoken(created.time)} ${created.title}, 일정에 올렸어요.`);
         notifyDiscordScheduleAdded(whenLabel, created.title, text).catch(() => {});
         logCaregiverEvent({
           title: "📅 새 일정 등록",
@@ -480,7 +476,7 @@ export function HomeScreen() {
     }
 
     try {
-      speak("일정을 말씀해 주세요. 예를 들면, 내일 오후 3시 병원 가는 날.");
+      await stopSpeaking();
       const rec = await startVoiceRecording();
       setRecording(rec);
     } catch (error) {
@@ -513,7 +509,6 @@ export function HomeScreen() {
           }),
         ]);
         setToast(`💬 가족에게 보냈어요: "${text}"`);
-        speak("가족에게 메시지를 잘 보냈어요.");
       } catch (error) {
         setMsgRecording(null);
         Alert.alert("메시지 보내기", error instanceof Error ? error.message : "메시지를 보내지 못했어요.");
@@ -524,7 +519,7 @@ export function HomeScreen() {
     }
 
     try {
-      speak("가족에게 보낼 말씀을 해주세요. 다 말씀하시면 한 번 더 눌러주세요.");
+      await stopSpeaking();
       const rec = await startVoiceRecording();
       setMsgRecording(rec);
     } catch (error) {
@@ -819,7 +814,10 @@ export function HomeScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.replyCloseBtn}
-              onPress={() => setShowReplyPopup(false)}
+              onPress={() => {
+                stopSpeaking().catch(() => {});
+                setShowReplyPopup(false);
+              }}
             >
               <Text style={styles.replyCloseText}>✓ 잘 봤어요 (닫기)</Text>
             </TouchableOpacity>
@@ -841,9 +839,9 @@ export function HomeScreen() {
               style={styles.reminderOkBtn}
               onPress={() => {
                 const kind = activeAlert?.kind;
+                stopSpeaking().catch(() => {});
                 setActiveAlert(null);
                 if (kind === "insulin" || kind === "medicine") handleMedComplete();
-                else speak("확인했습니다.");
               }}
             >
               <Text style={styles.reminderOkText}>✓ 네, 확인했어요!</Text>
@@ -851,8 +849,8 @@ export function HomeScreen() {
             <TouchableOpacity
               style={styles.reminderLaterBtn}
               onPress={() => {
+                stopSpeaking().catch(() => {});
                 setActiveAlert(null);
-                speak("네, 잠시 뒤에 다시 알려드릴게요.");
               }}
             >
               <Text style={styles.reminderLaterText}>조금 이따가 다시 알려줘</Text>
@@ -892,11 +890,11 @@ export function HomeScreen() {
             onPress={() => {
               setCallRoomUrl(null);
               setShowCallOverlay(false);
+              stopSpeaking().catch(() => {});
               Audio.setAudioModeAsync({
                 allowsRecordingIOS: false,
                 playsInSilentModeIOS: true,
               }).catch(() => {});
-              speak("전화를 끊었습니다.");
             }}
           >
             <Text style={styles.endCallText}>전화 끊기</Text>
