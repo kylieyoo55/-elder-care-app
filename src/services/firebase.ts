@@ -19,7 +19,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 import { FirebaseStorage, getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
-import { ScheduleItem } from "../types";
+import { CalendarEvent } from "../types";
 
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
@@ -98,7 +98,7 @@ export async function logCaregiverEvent(params: {
   return true;
 }
 
-export async function syncSchedulesToFirebase(items: ScheduleItem[]): Promise<boolean> {
+export async function syncSchedulesToFirebase(items: CalendarEvent[]): Promise<boolean> {
   if (!db) return false;
   const uid = (await ensureSignedIn()) ?? "anonymous";
   await setDoc(
@@ -109,13 +109,13 @@ export async function syncSchedulesToFirebase(items: ScheduleItem[]): Promise<bo
   return true;
 }
 
-export async function fetchSchedulesFromFirebase(): Promise<ScheduleItem[] | null> {
+export async function fetchSchedulesFromFirebase(): Promise<CalendarEvent[] | null> {
   if (!db) return null;
   const uid = (await ensureSignedIn()) ?? "anonymous";
   const snapshot = await getDoc(doc(db, "elders", uid, "schedules", "default"));
   if (!snapshot.exists()) return null;
   const data = snapshot.data();
-  return Array.isArray(data?.items) ? (data.items as ScheduleItem[]) : null;
+  return Array.isArray(data?.items) ? (data.items as CalendarEvent[]) : null;
 }
 
 export { app, auth, db, storage };
