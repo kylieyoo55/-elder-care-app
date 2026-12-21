@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Elder Care",
+    "slug": "elder-care-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F9FAFB"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F9FAFB",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ]
+    ],
+    "ios": {
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "어르신 안부 음성 녹음을 위해 마이크 접근 권한이 필요합니다."
+      }
+    },
+    "android": {
+      "package": "com.kylieyoo55.eldercare",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "3937266c-1a25-4289-9025-65ccb9a05077"
+      }
+    }
+  }
+}
