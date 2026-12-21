@@ -82,6 +82,22 @@ export async function saveCheckIn(params: {
   return true;
 }
 
+export async function logCaregiverEvent(params: {
+  title: string;
+  detail: string;
+  type: "info" | "success" | "warning" | "danger";
+}): Promise<boolean> {
+  if (!db) return false;
+  const uid = (await ensureSignedIn()) ?? "anonymous";
+  await addDoc(collection(db, "elders", uid, "events"), {
+    title: params.title,
+    detail: params.detail,
+    type: params.type,
+    createdAt: serverTimestamp(),
+  });
+  return true;
+}
+
 export async function syncSchedulesToFirebase(items: ScheduleItem[]): Promise<boolean> {
   if (!db) return false;
   const uid = (await ensureSignedIn()) ?? "anonymous";
