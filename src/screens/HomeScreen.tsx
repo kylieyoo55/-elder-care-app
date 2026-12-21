@@ -502,34 +502,41 @@ export function HomeScreen() {
             </TouchableOpacity>
           </View>
 
-          <Card3D colors={TAXI_COLORS} borderColor="rgba(255,255,255,0.6)" style={styles.flexCard} onPress={handleOpenTaxi}>
+          <Card3D
+            colors={recording ? MIC_REC_COLORS : MIC_COLORS}
+            borderColor="rgba(255,255,255,0.35)"
+            style={styles.flexCard}
+            onPress={handleVoiceSchedule}
+          >
             <View style={styles.cardCenter}>
               <View style={styles.bigIconCircle}>
-                <Text style={styles.bigEmoji}>🚕</Text>
+                <Text style={styles.bigEmoji}>{processing ? "⏳" : recording ? "⏹" : "🎤"}</Text>
               </View>
-              <Text style={styles.darkTitle}>택시{"\n"}부르기</Text>
-              <Text style={styles.tapPill}>한 번 누르기</Text>
+              <Text style={styles.whiteTitle}>
+                {processing ? "일정\n만드는 중..." : recording ? "다 말했어요\n(저장하기)" : "말로 일정\n올리기"}
+              </Text>
+              <Text style={styles.tapPill}>
+                {processing ? "잠시만요" : recording ? "한 번 더 누르기" : "누르고 말하기"}
+              </Text>
             </View>
           </Card3D>
         </View>
 
-        {/* 셋째 줄: 일정 달력 + 말로 일정 올리기 */}
+        {/* 셋째 줄: 일정 달력 + 택시 부르기 (노란색) */}
         <View style={[styles.gridRow, { height: 92 }]}>
           <Card3D colors={SCHEDULE_COLORS} style={styles.flexCard} radius={26} onPress={openCalendar}>
             <Text style={styles.barEmoji}>📅</Text>
             <Text style={styles.barTitle}>일정 달력</Text>
           </Card3D>
           <Card3D
-            colors={recording ? MIC_REC_COLORS : MIC_COLORS}
-            borderColor="rgba(255,255,255,0.35)"
+            colors={TAXI_COLORS}
+            borderColor="rgba(255,255,255,0.6)"
             style={styles.flexCard}
             radius={26}
-            onPress={handleVoiceSchedule}
+            onPress={handleOpenTaxi}
           >
-            <Text style={styles.barEmoji}>{processing ? "⏳" : recording ? "⏹" : "🎤"}</Text>
-            <Text style={styles.barTitleLight}>
-              {processing ? "만드는 중..." : recording ? "다 말했어요" : "말로 일정 올리기"}
-            </Text>
+            <Text style={styles.barEmoji}>🚕</Text>
+            <Text style={[styles.barTitle, { color: "#3B2A00" }]}>택시 부르기</Text>
           </Card3D>
         </View>
       </View>
