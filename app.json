@@ -3,6 +3,12 @@
     "name": "Elder Care",
     "slug": "elder-care-app",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3937266c-1a25-4289-9025-65ccb9a05077"
+    },
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",

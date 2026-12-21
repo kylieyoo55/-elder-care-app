@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import * as Updates from "expo-updates";
 import {
   isDiscordConfigured,
   isDiscordReplyConfigured,
@@ -14,6 +15,7 @@ export function SettingsScreen() {
   const [testingDiscord, setTestingDiscord] = useState(false);
   const [albumStatus, setAlbumStatus] = useState("확인 중...");
   const [refreshingAlbum, setRefreshingAlbum] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const checkLocalAlbum = useCallback(async () => {
     setRefreshingAlbum(true);
@@ -43,6 +45,31 @@ export function SettingsScreen() {
     }
   };
 
+  const handleCheckUpdate = async () => {
+    if (!Updates.isEnabled || __DEV__) {
+      Alert.alert(
+        "원격 업데이트",
+        "개발 모드에서는 동작하지 않으며, APK 빌드에서 자동 작동합니다."
+      );
+      return;
+    }
+    setCheckingUpdate(true);
+    try {
+      const result = await Updates.checkForUpdateAsync();
+      if (result.isAvailable) {
+        await Updates.fetchUpdateAsync();
+        await Updates.reloadAsync();
+      } else {
+        Alert.alert("원격 업데이트", "이미 최신 버전입니다.");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "업데이트 확인에 실패했습니다.";
+      Alert.alert("원격 업데이트", message);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   const handleTestDiscord = async () => {
     if (!isDiscordConfigured) {
       Alert.alert("Discord 테스트", "EXPO_PUBLIC_DISCORD_WEBHOOK_URL이 설정되지 않았습니다.");
@@ -69,6 +96,9 @@ export function SettingsScreen() {
       <Text style={styles.title}>앱 정보 및 연결 상태</Text>
       <Text style={styles.row}>프로젝트: elder-care-app</Text>
       <Text style={styles.row}>SDK: Expo 51 (APK preview 준비)</Text>
+      <Text style={styles.row}>
+        업데이트 채널: {Updates.channel ?? "로컬/개발"}
+      </Text>
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>백엔드 연결 상태</Text>
@@ -118,6 +148,16 @@ export function SettingsScreen() {
           {testingDiscord ? "전송 중..." : "Discord 테스트 알림 보내기"}
         </Text>
       </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.updateBtn, checkingUpdate && styles.disabledBtn]}
+        onPress={handleCheckUpdate}
+        disabled={checkingUpdate}
+      >
+        <Text style={styles.testBtnText}>
+          {checkingUpdate ? "업데이트 확인 중..." : "원격 업데이트 지금 확인"}
+        </Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -146,6 +186,13 @@ const styles = StyleSheet.create({
   },
   discordBtn: {
     backgroundColor: "#5865F2",
+    paddingVertical: 18,
+    borderRadius: 14,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  updateBtn: {
+    backgroundColor: "#111827",
     paddingVertical: 18,
     borderRadius: 14,
     alignItems: "center",
