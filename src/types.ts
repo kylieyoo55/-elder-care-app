@@ -1,3 +1,5 @@
+import { ImageSourcePropType } from "react-native";
+
 export type EventCategory = "insulin" | "medicine" | "hospital" | "general";
 
 export interface CalendarEvent {
@@ -15,5 +17,5 @@ export interface FamilyContact {
   id: string;
   name: string;
   phone: string;
-  photo: string;
+  photo: ImageSourcePropType;
 }

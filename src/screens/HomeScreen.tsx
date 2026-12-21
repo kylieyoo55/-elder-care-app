@@ -464,7 +464,7 @@ export function HomeScreen() {
         <View style={[styles.gridRow, { flex: 1 }]}>
           {FAMILY_CONTACTS.map((c) => (
             <Card3D key={c.id} colors={GLASS} style={styles.flexCard} onPress={() => handleCall(c)}>
-              <Image source={{ uri: c.photo }} style={styles.avatar} />
+              <Image source={c.photo} style={styles.avatar} resizeMode="cover" />
               <Text style={styles.contactName}>{c.name}</Text>
               <View style={styles.callPill}>
                 <Text style={styles.callPillText}>📞 전화</Text>
@@ -647,7 +647,7 @@ export function HomeScreen() {
                 : "가족에게 연락 요청을 보냈어요"}
             </Text>
           </View>
-          {activeContact ? <Image source={{ uri: activeContact.photo }} style={styles.callAvatar} /> : null}
+          {activeContact ? <Image source={activeContact.photo} style={styles.callAvatar} resizeMode="cover" /> : null}
           <TouchableOpacity
             style={styles.endCallBtn}
             onPress={() => {
