@@ -6,6 +6,8 @@ const COLOR_WARNING = 0xf59e0b;
 const COLOR_DANGER = 0xdc2626;
 const COLOR_MESSAGE = 0x8b5cf6;
 
+const dmChannelCache = new Map<string, string>();
+
 export interface DiscordReply {
   id: string;
   authorName: string;
@@ -136,33 +138,99 @@ export async function sendDiscordAlert(params: {
   return true;
 }
 
+async function sendDiscordDirectMessage(
+  userId: string,
+  embed: {
+    title: string;
+    description: string;
+    color: number;
+    fields?: DiscordEmbedField[];
+  }
+): Promise<boolean> {
+  const { botToken } = getDiscordBotConfig();
+  const trimmedId = userId.trim();
+  if (!botToken || !trimmedId) return false;
+
+  try {
+    let dmChannelId = dmChannelCache.get(trimmedId);
+    if (!dmChannelId) {
+      const dmRes = await fetch("https://discord.com/api/v10/users/@me/channels", {
+        method: "POST",
+        headers: {
+          Authorization: `Bot ${botToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ recipient_id: trimmedId }),
+      });
+      if (!dmRes.ok) return false;
+      const dmData = (await dmRes.json()) as { id?: string };
+      if (!dmData?.id) return false;
+      dmChannelId = dmData.id;
+      dmChannelCache.set(trimmedId, dmChannelId);
+    }
+
+    const msgRes = await fetch(`https://discord.com/api/v10/channels/${dmChannelId}/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bot ${botToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        embeds: [
+          {
+            ...embed,
+            timestamp: new Date().toISOString(),
+          },
+        ],
+      }),
+    });
+    return msgRes.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function notifyDiscordCallRequest(
   contactName: string,
   callUrl?: string,
-  ringCount?: number
+  ringCount?: number,
+  discordUserId?: string
 ): Promise<boolean> {
   const isRepeat = Boolean(ringCount && ringCount > 1);
+  const title = isRepeat
+    ? `🔔🔔🔔 ${contactName}님, 전화 울리는 중! (${ringCount}회차)`
+    : `📞 ${contactName}님, 통화 요청!`;
+  const description = isRepeat
+    ? "부모님께서 기다리고 계세요! 아래 링크를 눌러 바로 받아주세요."
+    : callUrl
+      ? `부모님께서 [${contactName}] 버튼을 누르셨어요. 아래 링크를 누르면 바로 무료 음성통화가 연결됩니다!`
+      : `부모님께서 [${contactName}] 버튼을 누르셨어요. 카카오톡/전화로 바로 연락해 주세요.`;
+  const color = isRepeat ? COLOR_DANGER : COLOR_INFO;
+  const fields: DiscordEmbedField[] | undefined = callUrl
+    ? [
+        {
+          name: "📞 무료 음성통화 바로 받기",
+          value: `[여기를 눌러 바로 통화 연결하기](${callUrl})`,
+        },
+      ]
+    : undefined;
+
+  if (discordUserId?.trim()) {
+    const dmSent = await sendDiscordDirectMessage(discordUserId, {
+      title,
+      description,
+      color,
+      ...(fields ? { fields } : {}),
+    });
+    if (dmSent) return true;
+  }
+
   return sendDiscordAlert({
     content: "@everyone",
-    title: isRepeat
-      ? `🔔🔔🔔 ${contactName}님, 전화 울리는 중! (${ringCount}회차)`
-      : `📞 ${contactName}님, 통화 요청!`,
-    description: isRepeat
-      ? "부모님께서 기다리고 계세요! 아래 링크를 눌러 바로 받아주세요."
-      : callUrl
-        ? `부모님께서 [${contactName}] 버튼을 누르셨어요. 아래 링크를 누르면 바로 무료 음성통화가 연결됩니다!`
-        : `부모님께서 [${contactName}] 버튼을 누르셨어요. 카카오톡/전화로 바로 연락해 주세요.`,
-    color: isRepeat ? COLOR_DANGER : COLOR_INFO,
-    ...(callUrl
-      ? {
-          fields: [
-            {
-              name: "📞 무료 음성통화 바로 받기",
-              value: `[여기를 눌러 바로 통화 연결하기](${callUrl})`,
-            },
-          ],
-        }
-      : {}),
+    title,
+    description,
+    color,
+    ...(fields ? { fields } : {}),
   });
 }
 

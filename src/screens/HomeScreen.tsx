@@ -457,8 +457,8 @@ export function HomeScreen() {
 
     if (contact.phone) {
       setCallRoomUrl(null);
-      notifyDiscordCallRequest(contact.name, undefined, 1).catch(() => {});
-      notifyNtfyCallRing(contact.name, undefined, 1).catch(() => {});
+      notifyDiscordCallRequest(contact.name, undefined, 1, contact.discordUserId).catch(() => {});
+      notifyNtfyCallRing(contact.name, undefined, 1, contact.ntfyTopic).catch(() => {});
       logCaregiverEvent({
         title: `📞 ${contact.name}에게 전화`,
         detail: `부모님께서 [${contact.name}] 버튼을 누르셨습니다.`,
@@ -480,8 +480,8 @@ export function HomeScreen() {
 
     const room = createCallRoom(contact.id);
     setCallRoomUrl(room.parentUrl);
-    notifyDiscordCallRequest(contact.name, room.familyJoinUrl, 1).catch(() => {});
-    notifyNtfyCallRing(contact.name, room.familyJoinUrl, 1).catch(() => {});
+    notifyDiscordCallRequest(contact.name, room.familyJoinUrl, 1, contact.discordUserId).catch(() => {});
+    notifyNtfyCallRing(contact.name, room.familyJoinUrl, 1, contact.ntfyTopic).catch(() => {});
     logCaregiverEvent({
       title: `📞 ${contact.name}에게 무료 통화 요청`,
       detail: `VDO.Ninja 통화방 생성: ${room.roomId}`,
@@ -495,8 +495,8 @@ export function HomeScreen() {
         stopCallRinging();
         return;
       }
-      notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
-      notifyNtfyCallRing(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
+      notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount, contact.discordUserId).catch(() => {});
+      notifyNtfyCallRing(contact.name, room.familyJoinUrl, ringCount, contact.ntfyTopic).catch(() => {});
     }, 5000);
   };
 

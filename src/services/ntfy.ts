@@ -20,8 +20,9 @@ export async function sendNtfyAlert(params: {
   tags?: string[];
   click?: string;
   actions?: NtfyAction[];
+  topicOverride?: string;
 }): Promise<boolean> {
-  const topic = getNtfyTopic();
+  const topic = params.topicOverride?.trim() || getNtfyTopic();
   if (!topic) return false;
 
   const response = await fetch("https://ntfy.sh/", {
@@ -49,7 +50,8 @@ export async function sendNtfyAlert(params: {
 export async function notifyNtfyCallRing(
   contactName: string,
   callUrl?: string,
-  ringCount?: number
+  ringCount?: number,
+  topicOverride?: string
 ): Promise<boolean> {
   const titleSuffix = ringCount && ringCount > 1 ? ` (${ringCount}회)` : "";
   return sendNtfyAlert({
@@ -61,6 +63,7 @@ export async function notifyNtfyCallRing(
     actions: callUrl
       ? [{ action: "view", label: "📞 통화 바로 받기", url: callUrl, clear: true }]
       : undefined,
+    topicOverride,
   });
 }
 

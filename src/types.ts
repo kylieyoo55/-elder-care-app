@@ -18,4 +18,6 @@ export interface FamilyContact {
   name: string;
   phone: string;
   photo: ImageSourcePropType;
+  discordUserId?: string;
+  ntfyTopic?: string;
 }
