@@ -31,6 +31,8 @@ import {
   notifyDiscordSos,
   notifyDiscordTaxiRequest,
   notifyDiscordVoiceMessage,
+  parseTaxiDispatchMessage,
+  TaxiDispatchInfo,
 } from "../services/discord";
 import {
   AudioMode,
@@ -131,6 +133,7 @@ export function HomeScreen() {
   const [taxiDestination, setTaxiDestination] = useState<"집으로" | "병원으로">("병원으로");
   const [taxiLocationText, setTaxiLocationText] = useState<string | null>(null);
   const [taxiSending, setTaxiSending] = useState(false);
+  const [taxiDispatch, setTaxiDispatch] = useState<TaxiDispatchInfo | null>(null);
   const [showSosDone, setShowSosDone] = useState(false);
   const [sosLocationText, setSosLocationText] = useState<string | null>(null);
 
@@ -259,6 +262,22 @@ export function HomeScreen() {
 
   const handleIncomingReply = useCallback(
     (reply: DiscordReply) => {
+      const dispatch = parseTaxiDispatchMessage(reply.content, reply.authorName);
+      if (dispatch) {
+        if (reply.id !== lastSeenReplyIdRef.current) {
+          lastSeenReplyIdRef.current = reply.id;
+          AsyncStorage.setItem(LAST_REPLY_ID_KEY, reply.id).catch(() => {});
+          setTaxiDispatch(dispatch);
+          setIsAlbumMode(false);
+          setShowReplyPopup(false);
+          setTaxiStep("status");
+          speak(
+            `택시가 배차되었어요. 차량번호 ${dispatch.plate}, ${dispatch.eta ?? "곧 도착 예정입니다"}.`
+          );
+        }
+        return;
+      }
+
       setLatestReply(reply);
       if (reply.id !== lastSeenReplyIdRef.current) {
         lastSeenReplyIdRef.current = reply.id;
@@ -439,6 +458,7 @@ export function HomeScreen() {
   };
 
   const handleRequestTaxi = async (dest: "집으로" | "병원으로") => {
+    setTaxiDispatch(null);
     setTaxiDestination(dest);
     setTaxiStep("status");
     setTaxiSending(true);
@@ -1041,19 +1061,35 @@ export function HomeScreen() {
               </TouchableOpacity>
             </View>
             <View style={styles.cloudBanner}>
-              <Text style={styles.cloudMainText}>
-                {taxiSending ? "위치 전송 중..." : `${taxiDestination} 택시 요청 완료`}
-              </Text>
-              <Text style={styles.cloudSubText}>
-                📍 {taxiLocationText ?? "현재 위치를 확인하고 있어요..."}
-              </Text>
-              <View style={styles.discordBadge}>
-                <Text style={styles.discordBadgeText}>
-                  {isDiscordConfigured
-                    ? "디스코드 가족방에 위치 전송됨"
-                    : "디스코드 웹훅 미설정"}
-                </Text>
-              </View>
+              {taxiDispatch ? (
+                <>
+                  <Text style={styles.cloudMainText}>차량번호 {taxiDispatch.plate}</Text>
+                  <Text style={styles.cloudSubText}>
+                    {taxiDispatch.eta ?? "곧 도착 예정"}
+                  </Text>
+                  <View style={[styles.discordBadge, { backgroundColor: "#DCFCE7" }]}>
+                    <Text style={[styles.discordBadgeText, { color: "#166534" }]}>
+                      ✅ {taxiDispatch.sender}님이 택시 배차를 보냈어요
+                    </Text>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.cloudMainText}>
+                    {taxiSending ? "위치 전송 중..." : `${taxiDestination} 택시 요청 완료`}
+                  </Text>
+                  <Text style={styles.cloudSubText}>
+                    📍 {taxiLocationText ?? "현재 위치를 확인하고 있어요..."}
+                  </Text>
+                  <View style={styles.discordBadge}>
+                    <Text style={styles.discordBadgeText}>
+                      {isDiscordConfigured
+                        ? "디스코드 가족방에 위치 전송됨"
+                        : "디스코드 웹훅 미설정"}
+                    </Text>
+                  </View>
+                </>
+              )}
             </View>
             <View style={styles.taxiGrid}>
               <View style={styles.taxiGridRow}>
@@ -1062,7 +1098,9 @@ export function HomeScreen() {
                   onPress={() =>
                     Alert.alert(
                       "택시 요청 상태",
-                      `${taxiDestination} 택시 요청이 전송되었습니다.\n현재 위치: ${taxiLocationText ?? "확인 중"}`
+                      taxiDispatch
+                        ? `차량번호 ${taxiDispatch.plate} (${taxiDispatch.eta ?? "곧 도착 예정"})`
+                        : `${taxiDestination} 택시 요청이 전송되었습니다.\n현재 위치: ${taxiLocationText ?? "확인 중"}`
                     )
                   }
                 >
@@ -1073,7 +1111,9 @@ export function HomeScreen() {
                   style={styles.taxiWhiteCard}
                   onPress={() =>
                     speak(
-                      `${taxiDestination} 택시 요청을 보냈습니다. 현재 위치는 ${taxiLocationText ?? "확인 중"} 입니다.`
+                      taxiDispatch
+                        ? `차량번호 ${taxiDispatch.plate}, ${taxiDispatch.eta ?? "곧 도착 예정입니다"}.`
+                        : `${taxiDestination} 택시 요청을 보냈습니다. 현재 위치는 ${taxiLocationText ?? "확인 중"} 입니다.`
                     )
                   }
                 >

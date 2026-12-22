@@ -13,6 +13,55 @@ export interface DiscordReply {
   timestamp: string;
 }
 
+export interface TaxiDispatchInfo {
+  plate: string;
+  eta: string | null;
+  raw: string;
+  sender: string;
+}
+
+/**
+ * Parses family Discord replies like "택시 12가 3456 5분" or "배차 완료 123허 4567 곧 도착".
+ */
+export function parseTaxiDispatchMessage(content: string, sender: string): TaxiDispatchInfo | null {
+  const text = content.trim();
+  if (!text) return null;
+
+  const plateMatch = text.match(/([가-힣]{0,2}\s*\d{2,3}\s*[가-힣]\s*\d{4})/);
+  const startsWithTaxi = /^택시(?:\s|$)/.test(text);
+  const mentionsTaxi = /택시|차량|배차/.test(text);
+
+  if (!startsWithTaxi && !(plateMatch && mentionsTaxi)) {
+    return null;
+  }
+
+  let eta: string | null = null;
+  const minMatch = text.match(/(\d{1,2})\s*분(?:\s*(?:뒤|후)?(?:\s*도착(?:\s*예정)?)?)?/);
+  if (minMatch) {
+    eta = `${minMatch[1]}분 뒤 도착 예정`;
+  } else if (/곧\s*도착/.test(text)) {
+    eta = "곧 도착 예정";
+  } else if (/도착/.test(text)) {
+    eta = "도착했어요";
+  }
+
+  let plate = "";
+  if (plateMatch) {
+    plate = plateMatch[1].replace(/\s+/g, "").replace(/(\d{2,3}[가-힣])(\d{4})/, "$1 $2");
+  } else {
+    plate = text
+      .replace(/^택시\s*/, "")
+      .replace(/(\d{1,2})\s*분(?:\s*(?:뒤|후)?(?:\s*도착(?:\s*예정)?)?)?/g, "")
+      .replace(/곧\s*도착|도착(?:\s*예정)?/g, "")
+      .replace(/차량번호|배차|완료/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  if (!plate) return null;
+  return { plate, eta, raw: text, sender };
+}
+
 export function getDiscordWebhookUrl(): string {
   return process.env.EXPO_PUBLIC_DISCORD_WEBHOOK_URL?.trim() ?? "";
 }
@@ -121,6 +170,12 @@ export async function notifyDiscordTaxiRequest(
     description: "카카오T 등으로 배차 후 차량번호를 안내해 주세요.",
     color: COLOR_WARNING,
     location,
+    fields: [
+      {
+        name: "💡 배차 안내 보내기",
+        value: "배차 후 이 채널에 `택시 12가 3456 5분` 처럼 입력하시면 부모님 노란색 택시 화면에 크게 뜹니다!",
+      },
+    ],
   });
 }
 
