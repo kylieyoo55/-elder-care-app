@@ -13,7 +13,7 @@ export function createCallRoom(contactId: string): CallRoomInfo {
   const parentUrl = `https://vdo.ninja/?room=${roomId}&push=parent&autostart&miconly&noheader&cleanoutput`;
   const familyJoinUrl = `https://vdo.ninja/?room=${roomId}&push=${encodeURIComponent(
     safeId
-  )}&autostart&miconly`;
+  )}&autostart&miconly&noheader`;
 
   return { roomId, parentUrl, familyJoinUrl };
 }

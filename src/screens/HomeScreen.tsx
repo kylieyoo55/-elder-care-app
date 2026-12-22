@@ -87,6 +87,12 @@ interface ActiveAlert {
   kind: "insulin" | "medicine" | "taxi" | "schedule";
 }
 
+function formatCallDuration(totalSeconds: number) {
+  const m = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const s = String(totalSeconds % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
 function formatKoreanClock(now: Date) {
   const days = ["일", "월", "화", "수", "목", "금", "토"];
   const dateLabel = `${now.getMonth() + 1}월 ${now.getDate()}일 (${days[now.getDay()]})`;
@@ -126,6 +132,8 @@ export function HomeScreen() {
   const [activeContact, setActiveContact] = useState<FamilyContact | null>(null);
   const [showCallOverlay, setShowCallOverlay] = useState(false);
   const [callRoomUrl, setCallRoomUrl] = useState<string | null>(null);
+  const [callStatus, setCallStatus] = useState<"connecting" | "connected" | "ended">("connecting");
+  const [callSeconds, setCallSeconds] = useState(0);
   const [showMedDone, setShowMedDone] = useState(false);
   const [medDoneKind, setMedDoneKind] = useState<MedKind>("insulin");
   const [medCountdown, setMedCountdown] = useState(3);
@@ -237,6 +245,27 @@ export function HomeScreen() {
     );
     return () => clearInterval(id);
   }, [isAlbumMode, albumPhotos.length, refreshAlbumPhotos]);
+
+  useEffect(() => {
+    if (!showCallOverlay || callStatus !== "connected") return;
+    const id = setInterval(() => setCallSeconds((prev) => prev + 1), 1000);
+    return () => clearInterval(id);
+  }, [showCallOverlay, callStatus]);
+
+  useEffect(() => {
+    if (!showCallOverlay || callStatus !== "ended") return;
+    const id = setTimeout(() => {
+      setCallRoomUrl(null);
+      setShowCallOverlay(false);
+      setCallStatus("connecting");
+      setCallSeconds(0);
+      Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+      }).catch(() => {});
+    }, 2500);
+    return () => clearTimeout(id);
+  }, [showCallOverlay, callStatus]);
 
   useEffect(() => {
     if (!showMedDone) return;
@@ -398,6 +427,8 @@ export function HomeScreen() {
   const handleCall = async (contact: FamilyContact) => {
     stopSpeaking().catch(() => {});
     setActiveContact(contact);
+    setCallStatus("connecting");
+    setCallSeconds(0);
     setShowCallOverlay(true);
 
     if (contact.phone) {
@@ -972,25 +1003,64 @@ export function HomeScreen() {
 
       {/* 전화 연결 */}
       <Modal visible={showCallOverlay} animationType="fade" transparent={false}>
-        <View style={styles.callOverlay}>
-          {callRoomUrl ? <CallWebView uri={callRoomUrl} /> : null}
+        <View
+          style={[
+            styles.callOverlay,
+            callStatus === "connected" && styles.callOverlayConnected,
+            callStatus === "ended" && styles.callOverlayEnded,
+          ]}
+        >
+          {callRoomUrl ? (
+            <CallWebView
+              uri={callRoomUrl}
+              onConnected={() => setCallStatus("connected")}
+              onDisconnected={() =>
+                setCallStatus((prev) => (prev === "connected" ? "ended" : prev))
+              }
+            />
+          ) : null}
           <View style={styles.overlayHeaderCenter}>
-            <Text style={styles.callConnecting}>연결 중입니다...</Text>
+            {callStatus === "connected" ? (
+              <View style={styles.callStatusPill}>
+                <Text style={styles.callStatusPillText}>
+                  🟢 통화 중 · {formatCallDuration(callSeconds)}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.callConnecting}>
+                {callStatus === "ended" ? "통화가 종료되었어요" : "연결 중입니다..."}
+              </Text>
+            )}
             <Text style={styles.callTarget}>{activeContact?.name}</Text>
             <Text style={styles.callSub}>
-              {callRoomUrl
-                ? "무료 통화방에 연결되었어요\n잠시 후 연결되면 바로 대화하실 수 있어요"
-                : isDiscordConfigured
-                  ? "디스코드 가족방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
-                  : "가족에게 연락 요청을 보냈어요"}
+              {callStatus === "connected"
+                ? "연결되었습니다! 지금 말씀하세요"
+                : callStatus === "ended"
+                  ? "잠시 후 메인 화면으로 돌아가요"
+                  : callRoomUrl
+                    ? `${activeContact?.name ?? "가족"}님이 전화를 받을 때까지 기다려 주세요`
+                    : isDiscordConfigured
+                      ? "디스코드 가족방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
+                      : "가족에게 연락 요청을 보냈어요"}
             </Text>
           </View>
-          {activeContact ? <Image source={activeContact.photo} style={styles.callAvatar} resizeMode="cover" /> : null}
+          {activeContact ? (
+            <Image
+              source={activeContact.photo}
+              style={[
+                styles.callAvatar,
+                callStatus === "connected" && styles.callAvatarConnected,
+              ]}
+              resizeMode="cover"
+            />
+          ) : null}
           <TouchableOpacity
             style={styles.endCallBtn}
             onPress={() => {
               setCallRoomUrl(null);
               setShowCallOverlay(false);
+              setCallStatus("connecting");
+              setCallSeconds(0);
               stopSpeaking().catch(() => {});
               Audio.setAudioModeAsync({
                 allowsRecordingIOS: false,
@@ -998,7 +1068,9 @@ export function HomeScreen() {
               }).catch(() => {});
             }}
           >
-            <Text style={styles.endCallText}>전화 끊기</Text>
+            <Text style={styles.endCallText}>
+              {callStatus === "ended" ? "닫기" : "전화 끊기"}
+            </Text>
           </TouchableOpacity>
         </View>
       </Modal>
@@ -1293,11 +1365,16 @@ const styles = StyleSheet.create({
   replyCloseText: { fontSize: 22, fontWeight: "900", color: "#FFFFFF" },
 
   callOverlay: { flex: 1, backgroundColor: "#1F3A1C", justifyContent: "space-between", alignItems: "center", padding: 32 },
+  callOverlayConnected: { backgroundColor: "#0F9D6B" },
+  callOverlayEnded: { backgroundColor: "#1E293B" },
+  callStatusPill: { backgroundColor: "rgba(255,255,255,0.22)", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, borderWidth: 2, borderColor: "rgba(255,255,255,0.7)" },
+  callStatusPillText: { fontSize: 22, fontWeight: "900", color: "#FFFFFF" },
   overlayHeaderCenter: { alignItems: "center", marginTop: 32 },
   callConnecting: { fontSize: 20, fontWeight: "700", color: "#CDE7C4" },
   callTarget: { fontSize: 42, fontWeight: "900", color: "#FFFFFF", marginTop: 8 },
-  callSub: { fontSize: 17, color: "#E3F2DD", marginTop: 4 },
+  callSub: { fontSize: 18, color: "#E3F2DD", marginTop: 6, textAlign: "center", lineHeight: 26 },
   callAvatar: { width: 180, height: 180, borderRadius: 90, borderWidth: 6, borderColor: "#FFFFFF" },
+  callAvatarConnected: { borderWidth: 10, borderColor: "#D1FAE5" },
   endCallBtn: { width: "100%", paddingVertical: 20, borderRadius: 24, backgroundColor: "#DC2626", alignItems: "center" },
   endCallText: { fontSize: 28, fontWeight: "900", color: "#FFFFFF" },
 
