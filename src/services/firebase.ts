@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { FirebaseApp, getApp, getApps, initializeApp } from "firebase/app";
 import {
@@ -42,9 +43,10 @@ let storage: FirebaseStorage | null = null;
 if (isFirebaseConfigured) {
   const isNewApp = getApps().length === 0;
   app = isNewApp ? initializeApp(firebaseConfig) : getApp();
-  auth = isNewApp
-    ? initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) })
-    : getAuth(app);
+  auth =
+    isNewApp && Platform.OS !== "web"
+      ? initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) })
+      : getAuth(app);
   db = getFirestore(app);
   storage = getStorage(app);
 }

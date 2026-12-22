@@ -15,8 +15,8 @@ import { Audio } from "expo-av";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
 import { doc, onSnapshot } from "firebase/firestore";
+import { CallWebView } from "../components/CallWebView";
 import { Card3D, GradientColors } from "../components/Card3D";
 import { CalendarModal } from "../components/CalendarModal";
 import { FAMILY_CONTACTS } from "../config/family";
@@ -627,7 +627,7 @@ export function HomeScreen() {
   const currentSlide = albumPhotos[slideIndex % albumPhotos.length] ?? FALLBACK_ALBUM_PHOTOS[0];
   let slideAspectRatio =
     currentSlide.width && currentSlide.height ? currentSlide.width / currentSlide.height : 1;
-  if (typeof currentSlide.source === "number") {
+  if (typeof currentSlide.source === "number" && typeof Image.resolveAssetSource === "function") {
     const resolvedAsset = Image.resolveAssetSource(currentSlide.source);
     if (resolvedAsset?.width && resolvedAsset?.height) {
       slideAspectRatio = resolvedAsset.width / resolvedAsset.height;
@@ -973,17 +973,7 @@ export function HomeScreen() {
       {/* 전화 연결 */}
       <Modal visible={showCallOverlay} animationType="fade" transparent={false}>
         <View style={styles.callOverlay}>
-          {callRoomUrl ? (
-            <WebView
-              source={{ uri: callRoomUrl }}
-              javaScriptEnabled={true}
-              domStorageEnabled={true}
-              allowsInlineMediaPlayback={true}
-              mediaPlaybackRequiresUserAction={false}
-              mediaCapturePermissionGrantType="grant"
-              style={styles.hiddenCallWebView}
-            />
-          ) : null}
+          {callRoomUrl ? <CallWebView uri={callRoomUrl} /> : null}
           <View style={styles.overlayHeaderCenter}>
             <Text style={styles.callConnecting}>연결 중입니다...</Text>
             <Text style={styles.callTarget}>{activeContact?.name}</Text>
@@ -1303,7 +1293,6 @@ const styles = StyleSheet.create({
   replyCloseText: { fontSize: 22, fontWeight: "900", color: "#FFFFFF" },
 
   callOverlay: { flex: 1, backgroundColor: "#1F3A1C", justifyContent: "space-between", alignItems: "center", padding: 32 },
-  hiddenCallWebView: { width: 1, height: 1, opacity: 0, position: "absolute" },
   overlayHeaderCenter: { alignItems: "center", marginTop: 32 },
   callConnecting: { fontSize: 20, fontWeight: "700", color: "#CDE7C4" },
   callTarget: { fontSize: 42, fontWeight: "900", color: "#FFFFFF", marginTop: 8 },

@@ -1,4 +1,4 @@
-import { ImageSourcePropType } from "react-native";
+import { ImageSourcePropType, Platform } from "react-native";
 import * as MediaLibrary from "expo-media-library";
 
 export interface AlbumPhoto {
@@ -45,6 +45,12 @@ export async function loadLocalAlbumPhotos(): Promise<{
   photos: AlbumPhoto[];
   sourceLabel: string;
 }> {
+  if (Platform.OS === "web") {
+    return {
+      photos: FALLBACK_ALBUM_PHOTOS,
+      sourceLabel: "웹 미리보기 (기본 가족 사진 3장)",
+    };
+  }
   try {
     const currentPerm = await MediaLibrary.getPermissionsAsync();
     let granted = currentPerm.granted;

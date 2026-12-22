@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useKeepAwake } from "expo-keep-awake";
 import * as Updates from "expo-updates";
@@ -12,7 +13,7 @@ export default function App() {
   useKeepAwake();
 
   useEffect(() => {
-    if (!Updates.isEnabled || __DEV__) return;
+    if (!Updates.isEnabled || __DEV__ || Platform.OS === "web") return;
 
     const checkAndApplyUpdate = async () => {
       try {
@@ -35,6 +36,19 @@ export default function App() {
     };
   }, []);
 
+  if (Platform.OS === "web") {
+    return (
+      <SafeAreaProvider>
+        <View style={styles.webBackdrop}>
+          <View style={styles.webPhoneFrame}>
+            <StatusBar style="dark" />
+            <RootNavigator />
+          </View>
+        </View>
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
@@ -42,3 +56,26 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  webBackdrop: {
+    flex: 1,
+    backgroundColor: "#0F172A",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  webPhoneFrame: {
+    flex: 1,
+    width: "100%",
+    maxWidth: 430,
+    maxHeight: 900,
+    borderRadius: 28,
+    overflow: "hidden",
+    backgroundColor: "#FFFFFF",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.45,
+    shadowRadius: 32,
+  },
+});

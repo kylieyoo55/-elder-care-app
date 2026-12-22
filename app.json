@@ -57,6 +57,10 @@
         "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
     "extra": {
       "eas": {
         "projectId": "3937266c-1a25-4289-9025-65ccb9a05077"
