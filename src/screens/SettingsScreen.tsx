@@ -1,21 +1,75 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Updates from "expo-updates";
 import {
   isDiscordConfigured,
   isDiscordReplyConfigured,
   sendDiscordAlert,
 } from "../services/discord";
-import { isElevenLabsConfigured, speakWithElevenLabs } from "../services/elevenlabs";
+import {
+  AudioMode,
+  isElevenLabsConfigured,
+  loadAudioMode,
+  saveAudioMode,
+  speakWithElevenLabs,
+  stopSpeaking,
+} from "../services/elevenlabs";
 import { isFirebaseConfigured } from "../services/firebase";
 import { loadLocalAlbumPhotos } from "../services/localAlbum";
 
-export function SettingsScreen() {
+interface SettingsScreenProps {
+  audioMode?: AudioMode;
+  onChangeAudioMode?: (mode: AudioMode) => void;
+}
+
+const AUDIO_MODE_OPTIONS: Array<{
+  value: AudioMode;
+  title: string;
+  desc: string;
+}> = [
+  {
+    value: "notifications",
+    title: "알림만 듣기",
+    desc: "가족 답장 · 원격 알림만 음성으로 들려줘요",
+  },
+  {
+    value: "short",
+    title: "짧은 안내 + 알림 (추천)",
+    desc: '알림 + 녹음할 때 "말씀해 주세요" 짧게 안내해요',
+  },
+  {
+    value: "full",
+    title: "자세한 안내 + 알림",
+    desc: "알림 + 모든 버튼 설명을 음성으로 들려줘요",
+  },
+  {
+    value: "off",
+    title: "무음",
+    desc: "모든 음성 안내를 끕니다",
+  },
+];
+
+export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: SettingsScreenProps) {
   const [testingVoice, setTestingVoice] = useState(false);
   const [testingDiscord, setTestingDiscord] = useState(false);
   const [albumStatus, setAlbumStatus] = useState("확인 중...");
   const [refreshingAlbum, setRefreshingAlbum] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [localAudioMode, setLocalAudioMode] = useState<AudioMode>(propAudioMode ?? "short");
+
+  const activeAudioMode = propAudioMode ?? localAudioMode;
+
+  useEffect(() => {
+    if (propAudioMode) return;
+    loadAudioMode().then(setLocalAudioMode).catch(() => {});
+  }, [propAudioMode]);
+
+  const handleSelectAudioMode = async (mode: AudioMode) => {
+    setLocalAudioMode(mode);
+    await stopSpeaking();
+    await saveAudioMode(mode);
+    onChangeAudioMode?.(mode);
+  };
 
   const checkLocalAlbum = useCallback(async () => {
     setRefreshingAlbum(true);
@@ -92,13 +146,38 @@ export function SettingsScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.title}>앱 정보 및 연결 상태</Text>
       <Text style={styles.row}>프로젝트: elder-care-app</Text>
       <Text style={styles.row}>SDK: Expo 51 (APK preview 준비)</Text>
-      <Text style={styles.row}>
-        업데이트 채널: {Updates.channel ?? "로컬/개발"}
-      </Text>
+      <Text style={styles.row}>업데이트 채널: {Updates.channel ?? "로컬/개발"}</Text>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>🔊 음성 안내 설정</Text>
+        <View style={styles.modeList}>
+          {AUDIO_MODE_OPTIONS.map((opt) => {
+            const selected = activeAudioMode === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                style={[styles.modeOption, selected && styles.modeOptionSelected]}
+                onPress={() => handleSelectAudioMode(opt.value)}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.radioOuter, selected && styles.radioOuterSelected]}>
+                  {selected ? <View style={styles.radioInner} /> : null}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.modeTitle, selected && styles.modeTitleSelected]}>
+                    {opt.title}
+                  </Text>
+                  <Text style={styles.modeDesc}>{opt.desc}</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>백엔드 연결 상태</Text>
@@ -114,9 +193,7 @@ export function SettingsScreen() {
         <Text style={styles.statusRow}>
           Discord 답장 수신(봇): {isDiscordReplyConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
         </Text>
-        <Text style={styles.statusRow}>
-          로컬 앨범: {albumStatus}
-        </Text>
+        <Text style={styles.statusRow}>로컬 앨범: {albumStatus}</Text>
       </View>
 
       <TouchableOpacity
@@ -158,24 +235,54 @@ export function SettingsScreen() {
           {checkingUpdate ? "업데이트 확인 중..." : "원격 업데이트 지금 확인"}
         </Text>
       </TouchableOpacity>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 24, backgroundColor: "#F9FAFB" },
+  container: { flex: 1, backgroundColor: "#F9FAFB" },
+  content: { padding: 24, paddingBottom: 40 },
   title: { fontSize: 28, fontWeight: "800", color: "#111827", marginBottom: 16 },
   row: { fontSize: 18, color: "#374151", marginBottom: 10 },
   card: {
     backgroundColor: "#FFFFFF",
     borderRadius: 14,
     padding: 18,
-    marginTop: 16,
-    marginBottom: 20,
+    marginTop: 14,
+    marginBottom: 14,
     borderWidth: 1,
     borderColor: "#E5E7EB",
   },
-  cardTitle: { fontSize: 20, fontWeight: "700", color: "#111827", marginBottom: 10 },
+  cardTitle: { fontSize: 20, fontWeight: "700", color: "#111827", marginBottom: 12 },
+  modeList: { gap: 10 },
+  modeOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#F9FAFB",
+  },
+  modeOptionSelected: {
+    borderColor: "#059669",
+    backgroundColor: "#ECFDF5",
+  },
+  radioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: "#9CA3AF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radioOuterSelected: { borderColor: "#059669" },
+  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#059669" },
+  modeTitle: { fontSize: 17, fontWeight: "700", color: "#111827" },
+  modeTitleSelected: { color: "#065F46" },
+  modeDesc: { fontSize: 14, color: "#4B5563", marginTop: 2 },
   statusRow: { fontSize: 17, color: "#374151", marginBottom: 6 },
   testBtn: {
     backgroundColor: "#2563EB",

@@ -1,7 +1,36 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
 import * as FileSystem from "expo-file-system";
 
 const DEFAULT_VOICE_ID = "EXAVITQu4vr4xnSDxMaL";
+
+export type AudioMode = "notifications" | "short" | "full" | "off";
+export const AUDIO_MODE_KEY = "@elder_care_audio_mode_v1";
+
+export async function loadAudioMode(): Promise<AudioMode> {
+  try {
+    const saved = await AsyncStorage.getItem(AUDIO_MODE_KEY);
+    if (
+      saved === "notifications" ||
+      saved === "short" ||
+      saved === "full" ||
+      saved === "off"
+    ) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return "short";
+}
+
+export async function saveAudioMode(mode: AudioMode): Promise<void> {
+  try {
+    await AsyncStorage.setItem(AUDIO_MODE_KEY, mode);
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 let activeSound: Audio.Sound | null = null;
 let activeFileUri: string | null = null;
@@ -63,8 +92,12 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 /**
  * Generates Korean/multilingual speech via ElevenLabs TTS and plays it on the device.
  * Automatically cancels any previous playing or pending TTS audio so voices never overlap.
+ * Pass `{ waitForFinish: true }` to wait until audio finishes (e.g. before opening the mic).
  */
-export async function speakWithElevenLabs(text: string): Promise<void> {
+export async function speakWithElevenLabs(
+  text: string,
+  options?: { waitForFinish?: boolean }
+): Promise<void> {
   const { apiKey, voiceId } = getElevenLabsConfig();
   if (!apiKey) {
     throw new Error("EXPO_PUBLIC_ELEVENLABS_API_KEY가 설정되지 않았습니다.");
@@ -128,15 +161,58 @@ export async function speakWithElevenLabs(text: string): Promise<void> {
   activeSound = sound;
   activeFileUri = fileUri;
 
-  sound.setOnPlaybackStatusUpdate((status) => {
-    if (status.isLoaded && status.didJustFinish) {
-      if (activeSound === sound) {
-        activeSound = null;
-        activeFileUri = null;
-      }
-      sound.unloadAsync().catch(() => {});
-      FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
+  const cleanup = () => {
+    if (activeSound === sound) {
+      activeSound = null;
+      activeFileUri = null;
     }
+    sound.unloadAsync().catch(() => {});
+    FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
+  };
+
+  if (!options?.waitForFinish) {
+    sound.setOnPlaybackStatusUpdate((status) => {
+      if (status.isLoaded && status.didJustFinish) {
+        cleanup();
+      }
+    });
+    return;
+  }
+
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(safetyTimer);
+      clearInterval(cancelCheck);
+      resolve();
+    };
+
+    const safetyTimer = setTimeout(() => {
+      cleanup();
+      finish();
+    }, 10000);
+
+    const cancelCheck = setInterval(() => {
+      if (mySeq !== playbackSeq) {
+        finish();
+      }
+    }, 100);
+
+    sound.setOnPlaybackStatusUpdate((status) => {
+      if (!status.isLoaded) {
+        if ("error" in status && status.error) {
+          cleanup();
+          finish();
+        }
+        return;
+      }
+      if (status.didJustFinish) {
+        cleanup();
+        finish();
+      }
+    });
   });
 }
 

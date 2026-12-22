@@ -33,7 +33,10 @@ import {
   notifyDiscordVoiceMessage,
 } from "../services/discord";
 import {
+  AudioMode,
   isElevenLabsConfigured,
+  loadAudioMode,
+  saveAudioMode,
   speakWithElevenLabs,
   stopSpeaking,
   transcribeWithElevenLabs,
@@ -97,7 +100,9 @@ export function HomeScreen() {
   const { events, addEvent, setDone, removeEvent } = useEvents();
 
   const [clock, setClock] = useState(() => formatKoreanClock(new Date()));
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [audioMode, setAudioMode] = useState<AudioMode>("short");
+  const lastNonOffModeRef = useRef<Exclude<AudioMode, "off">>("short");
+  const [promptingMode, setPromptingMode] = useState<"none" | "schedule" | "message">("none");
   const [isAlbumMode, setIsAlbumMode] = useState(false);
   const [albumPhotos, setAlbumPhotos] = useState<AlbumPhoto[]>(FALLBACK_ALBUM_PHOTOS);
   const [slideIndex, setSlideIndex] = useState(0);
@@ -142,11 +147,37 @@ export function HomeScreen() {
 
   const speak = useCallback(
     (text: string) => {
-      if (!voiceEnabled || !isElevenLabsConfigured) return;
+      if (audioMode === "off" || !isElevenLabsConfigured) return;
       speakWithElevenLabs(text).catch(() => {});
     },
-    [voiceEnabled]
+    [audioMode]
   );
+
+  const speakFull = useCallback(
+    (text: string) => {
+      if (audioMode !== "full" || !isElevenLabsConfigured) return;
+      speakWithElevenLabs(text).catch(() => {});
+    },
+    [audioMode]
+  );
+
+  const handleChangeAudioMode = useCallback((mode: AudioMode) => {
+    setAudioMode(mode);
+    if (mode !== "off") {
+      lastNonOffModeRef.current = mode;
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAudioMode()
+      .then((saved) => {
+        setAudioMode(saved);
+        if (saved !== "off") {
+          lastNonOffModeRef.current = saved;
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const hasActiveModal =
     showCallOverlay ||
@@ -157,6 +188,7 @@ export function HomeScreen() {
     showSettings ||
     Boolean(recording) ||
     processing ||
+    promptingMode !== "none" ||
     Boolean(msgRecording) ||
     msgSending ||
     showReplyPopup ||
@@ -313,10 +345,15 @@ export function HomeScreen() {
   }, [speak, handleIncomingReply]);
 
   const toggleVoice = () => {
-    const next = !voiceEnabled;
-    setVoiceEnabled(next);
-    if (!next) {
+    if (audioMode !== "off") {
+      lastNonOffModeRef.current = audioMode;
+      setAudioMode("off");
+      saveAudioMode("off").catch(() => {});
       stopSpeaking().catch(() => {});
+    } else {
+      const restored = lastNonOffModeRef.current;
+      setAudioMode(restored);
+      saveAudioMode(restored).catch(() => {});
     }
   };
 
@@ -384,6 +421,11 @@ export function HomeScreen() {
     setMedDoneKind(kind);
     setShowMedDone(true);
     notifyDiscordMedDone(kind).catch(() => {});
+    speakFull(
+      kind === "insulin"
+        ? "잘하셨어요! 가족에게 인슐린 맞으셨다고 알렸어요."
+        : "잘하셨어요! 가족에게 약 드셨다고 알렸어요."
+    );
     logCaregiverEvent({
       title: kind === "insulin" ? "✅ 인슐린 완료" : "✅ 약 복용 완료",
       detail: `부모님께서 ${kind === "insulin" ? "인슐린 투여" : "약 복용"} 완료를 알리셨습니다.`,
@@ -393,6 +435,7 @@ export function HomeScreen() {
 
   const handleOpenTaxi = () => {
     setTaxiStep("choose");
+    speakFull("어디로 가실까요? 집으로 가기 또는 병원으로 가기를 눌러주세요.");
   };
 
   const handleRequestTaxi = async (dest: "집으로" | "병원으로") => {
@@ -400,6 +443,7 @@ export function HomeScreen() {
     setTaxiStep("status");
     setTaxiSending(true);
     setTaxiLocationText("현재 위치를 확인하고 있어요...");
+    speakFull(`${dest} 택시 요청을 가족에게 보냈어요.`);
 
     try {
       const loc = await getCurrentLocationInfo();
@@ -423,6 +467,7 @@ export function HomeScreen() {
   const handleSosComplete = () => {
     setShowSosDone(true);
     setSosLocationText("현재 위치를 확인하는 중...");
+    speakFull("가족에게 긴급 연락과 현재 위치를 보냈어요. 잠시만 기다려주세요.");
 
     (async () => {
       const loc = await getCurrentLocationInfo();
@@ -438,10 +483,10 @@ export function HomeScreen() {
     })().catch(() => {});
   };
 
-  // 🎤 말로 일정 올리기: 녹음 → ElevenLabs STT → 자동 분석 → 달력에 등록
+  // 🎤 말로 일정 올리기: 짧은 안내 완료 후 녹음 → ElevenLabs STT → 자동 분석 → 달력에 등록
   const handleVoiceSchedule = async () => {
     resetInactivityTimer();
-    if (processing || msgSending || Boolean(msgRecording)) return;
+    if (processing || msgSending || Boolean(msgRecording) || promptingMode !== "none") return;
 
     if (recording) {
       setProcessing(true);
@@ -460,6 +505,7 @@ export function HomeScreen() {
         setFocusDate(created.date);
         setShowCalendar(true);
         setToast(`✅ ${whenLabel} "${created.title}" 일정에 올렸어요`);
+        speakFull(`${formatDateKo(created.date)} ${formatTimeSpoken(created.time)} ${created.title}, 일정에 올렸어요.`);
         notifyDiscordScheduleAdded(whenLabel, created.title, text).catch(() => {});
         logCaregiverEvent({
           title: "📅 새 일정 등록",
@@ -477,17 +523,28 @@ export function HomeScreen() {
 
     try {
       await stopSpeaking();
+      if ((audioMode === "short" || audioMode === "full") && isElevenLabsConfigured) {
+        setPromptingMode("schedule");
+        try {
+          await speakWithElevenLabs("일정을 말씀해 주세요.", { waitForFinish: true });
+        } catch {
+          // 안내 실패 시에도 녹음은 바로 시작
+        } finally {
+          setPromptingMode("none");
+        }
+      }
       const rec = await startVoiceRecording();
       setRecording(rec);
     } catch (error) {
+      setPromptingMode("none");
       Alert.alert("마이크 오류", error instanceof Error ? error.message : "녹음을 시작할 수 없어요.");
     }
   };
 
-  // 💬 말로 가족에게 메시지 보내기: 녹음 → ElevenLabs STT → 디스코드 가족방 자동 전송
+  // 💬 말로 가족에게 메시지 보내기: 짧은 안내 완료 후 녹음 → ElevenLabs STT → 디스코드 가족방 자동 전송
   const handleVoiceMessage = async () => {
     resetInactivityTimer();
-    if (msgSending || Boolean(recording) || processing) return;
+    if (msgSending || Boolean(recording) || processing || promptingMode !== "none") return;
 
     if (msgRecording) {
       setMsgSending(true);
@@ -509,6 +566,7 @@ export function HomeScreen() {
           }),
         ]);
         setToast(`💬 가족에게 보냈어요: "${text}"`);
+        speakFull("가족에게 메시지를 잘 보냈어요.");
       } catch (error) {
         setMsgRecording(null);
         Alert.alert("메시지 보내기", error instanceof Error ? error.message : "메시지를 보내지 못했어요.");
@@ -520,9 +578,20 @@ export function HomeScreen() {
 
     try {
       await stopSpeaking();
+      if ((audioMode === "short" || audioMode === "full") && isElevenLabsConfigured) {
+        setPromptingMode("message");
+        try {
+          await speakWithElevenLabs("보낼 말씀을 해주세요.", { waitForFinish: true });
+        } catch {
+          // 안내 실패 시에도 녹음은 바로 시작
+        } finally {
+          setPromptingMode("none");
+        }
+      }
       const rec = await startVoiceRecording();
       setMsgRecording(rec);
     } catch (error) {
+      setPromptingMode("none");
       Alert.alert("마이크 오류", error instanceof Error ? error.message : "녹음을 시작할 수 없어요.");
     }
   };
@@ -561,7 +630,7 @@ export function HomeScreen() {
               <Text style={styles.dateText}>{clock.dateLabel}</Text>
             </Pressable>
             <TouchableOpacity style={styles.iconChip} onPress={toggleVoice}>
-              <Text style={styles.iconChipText}>{voiceEnabled ? "🔊" : "🔇"}</Text>
+              <Text style={styles.iconChipText}>{audioMode !== "off" ? "🔊" : "🔇"}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.iconChip} onPress={() => setIsAlbumMode(true)}>
               <Text style={styles.iconChipText}>🖼️</Text>
@@ -686,13 +755,27 @@ export function HomeScreen() {
           >
             <View style={styles.cardCenter}>
               <View style={styles.bigIconCircle}>
-                <Text style={styles.bigEmoji}>{processing ? "⏳" : recording ? "⏹" : "🎤"}</Text>
+                <Text style={styles.bigEmoji}>
+                  {processing ? "⏳" : promptingMode === "schedule" ? "🔊" : recording ? "🔴" : "🎤"}
+                </Text>
               </View>
               <Text style={styles.whiteTitle}>
-                {processing ? "일정\n만드는 중..." : recording ? "다 말했어요\n(저장하기)" : "말로 일정\n올리기"}
+                {processing
+                  ? "일정\n만드는 중..."
+                  : promptingMode === "schedule"
+                    ? "잠시만요\n안내 중..."
+                    : recording
+                      ? "지금\n말씀하세요"
+                      : "말로 일정\n올리기"}
               </Text>
               <Text style={styles.tapPill}>
-                {processing ? "잠시만요" : recording ? "한 번 더 누르기" : "누르고 말하기"}
+                {processing
+                  ? "잠시만요"
+                  : promptingMode === "schedule"
+                    ? "곧 시작"
+                    : recording
+                      ? "다 말했으면 터치"
+                      : "누르고 말하기"}
               </Text>
             </View>
           </Card3D>
@@ -711,9 +794,17 @@ export function HomeScreen() {
             radius={26}
             onPress={handleVoiceMessage}
           >
-            <Text style={styles.barEmoji}>{msgSending ? "⏳" : msgRecording ? "⏹" : "💬"}</Text>
+            <Text style={styles.barEmoji}>
+              {msgSending ? "⏳" : promptingMode === "message" ? "🔊" : msgRecording ? "🔴" : "💬"}
+            </Text>
             <Text style={styles.barTitleLightSmall} numberOfLines={1}>
-              {msgSending ? "전송 중" : msgRecording ? "보내기" : "메시지"}
+              {msgSending
+                ? "전송 중"
+                : promptingMode === "message"
+                  ? "안내 중"
+                  : msgRecording
+                    ? "말씀하세요"
+                    : "메시지"}
             </Text>
           </Card3D>
           <Card3D
@@ -746,7 +837,7 @@ export function HomeScreen() {
       {/* 보호자용 설정 (날짜를 1.5초 길게 누르면 열림) */}
       <Modal visible={showSettings} animationType="slide" onRequestClose={() => setShowSettings(false)}>
         <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: "#F9FAFB" }}>
-          <SettingsScreen />
+          <SettingsScreen audioMode={audioMode} onChangeAudioMode={handleChangeAudioMode} />
           <TouchableOpacity style={styles.settingsClose} onPress={() => setShowSettings(false)}>
             <Text style={styles.settingsCloseText}>닫기</Text>
           </TouchableOpacity>
