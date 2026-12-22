@@ -138,15 +138,21 @@ export async function sendDiscordAlert(params: {
 
 export async function notifyDiscordCallRequest(
   contactName: string,
-  callUrl?: string
+  callUrl?: string,
+  ringCount?: number
 ): Promise<boolean> {
+  const isRepeat = Boolean(ringCount && ringCount > 1);
   return sendDiscordAlert({
     content: "@everyone",
-    title: `📞 ${contactName}님, 통화 요청!`,
-    description: callUrl
-      ? `부모님께서 [${contactName}] 버튼을 누르셨어요. 아래 링크를 누르면 바로 무료 음성통화가 연결됩니다!`
-      : `부모님께서 [${contactName}] 버튼을 누르셨어요. 카카오톡/전화로 바로 연락해 주세요.`,
-    color: COLOR_INFO,
+    title: isRepeat
+      ? `🔔🔔🔔 ${contactName}님, 전화 울리는 중! (${ringCount}회차)`
+      : `📞 ${contactName}님, 통화 요청!`,
+    description: isRepeat
+      ? "부모님께서 기다리고 계세요! 아래 링크를 눌러 바로 받아주세요."
+      : callUrl
+        ? `부모님께서 [${contactName}] 버튼을 누르셨어요. 아래 링크를 누르면 바로 무료 음성통화가 연결됩니다!`
+        : `부모님께서 [${contactName}] 버튼을 누르셨어요. 카카오톡/전화로 바로 연락해 주세요.`,
+    color: isRepeat ? COLOR_DANGER : COLOR_INFO,
     ...(callUrl
       ? {
           fields: [

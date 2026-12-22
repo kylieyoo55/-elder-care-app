@@ -16,6 +16,7 @@ import {
 } from "../services/elevenlabs";
 import { isFirebaseConfigured } from "../services/firebase";
 import { loadLocalAlbumPhotos } from "../services/localAlbum";
+import { isNtfyConfigured, sendNtfyAlert } from "../services/ntfy";
 
 interface SettingsScreenProps {
   audioMode?: AudioMode;
@@ -52,6 +53,7 @@ const AUDIO_MODE_OPTIONS: Array<{
 export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: SettingsScreenProps) {
   const [testingVoice, setTestingVoice] = useState(false);
   const [testingDiscord, setTestingDiscord] = useState(false);
+  const [testingNtfy, setTestingNtfy] = useState(false);
   const [albumStatus, setAlbumStatus] = useState("확인 중...");
   const [refreshingAlbum, setRefreshingAlbum] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -124,6 +126,28 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
     }
   };
 
+  const handleTestNtfy = async () => {
+    if (!isNtfyConfigured) {
+      Alert.alert("ntfy 테스트", "EXPO_PUBLIC_NTFY_TOPIC이 설정되지 않았습니다.");
+      return;
+    }
+    setTestingNtfy(true);
+    try {
+      await sendNtfyAlert({
+        title: "🔔 ntfy 긴급 벨소리 테스트",
+        message: "부모님 전화/SOS가 오면 이렇게 긴급 벨소리가 울립니다!",
+        priority: 5,
+        tags: ["bell"],
+      });
+      Alert.alert("ntfy 테스트", "자녀 폰 ntfy 앱으로 긴급 알림을 보냈습니다!");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "ntfy 테스트 전송에 실패했습니다.";
+      Alert.alert("ntfy 테스트", message);
+    } finally {
+      setTestingNtfy(false);
+    }
+  };
+
   const handleTestDiscord = async () => {
     if (!isDiscordConfigured) {
       Alert.alert("Discord 테스트", "EXPO_PUBLIC_DISCORD_WEBHOOK_URL이 설정되지 않았습니다.");
@@ -193,6 +217,9 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
         <Text style={styles.statusRow}>
           Discord 답장 수신(봇): {isDiscordReplyConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
         </Text>
+        <Text style={styles.statusRow}>
+          ntfy 긴급 벨소리: {isNtfyConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
+        </Text>
         <Text style={styles.statusRow}>로컬 앨범: {albumStatus}</Text>
       </View>
 
@@ -223,6 +250,16 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
       >
         <Text style={styles.testBtnText}>
           {testingDiscord ? "전송 중..." : "Discord 테스트 알림 보내기"}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.ntfyBtn, testingNtfy && styles.disabledBtn]}
+        onPress={handleTestNtfy}
+        disabled={testingNtfy}
+      >
+        <Text style={styles.testBtnText}>
+          {testingNtfy ? "벨소리 전송 중..." : "ntfy 긴급 벨소리 테스트"}
         </Text>
       </TouchableOpacity>
 
@@ -293,6 +330,13 @@ const styles = StyleSheet.create({
   },
   discordBtn: {
     backgroundColor: "#5865F2",
+    paddingVertical: 18,
+    borderRadius: 14,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  ntfyBtn: {
+    backgroundColor: "#DC2626",
     paddingVertical: 18,
     borderRadius: 14,
     alignItems: "center",

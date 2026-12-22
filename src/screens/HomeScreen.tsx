@@ -47,6 +47,11 @@ import { db, ensureSignedIn, logCaregiverEvent } from "../services/firebase";
 import { AlbumPhoto, FALLBACK_ALBUM_PHOTOS, loadLocalAlbumPhotos } from "../services/localAlbum";
 import { getCurrentLocationInfo } from "../services/location";
 import {
+  notifyNtfyCallRing,
+  notifyNtfySos,
+  notifyNtfyTaxiRequest,
+} from "../services/ntfy";
+import {
   CATEGORY_META,
   findPendingMedEvent,
   formatDateKo,
@@ -149,6 +154,14 @@ export function HomeScreen() {
   const sosProgress = useRef(new Animated.Value(0)).current;
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ringIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopCallRinging = useCallback(() => {
+    if (ringIntervalRef.current) {
+      clearInterval(ringIntervalRef.current);
+      ringIntervalRef.current = null;
+    }
+  }, []);
 
   const now = new Date();
   const nextEvent = getNextEvent(events, now);
@@ -251,6 +264,16 @@ export function HomeScreen() {
     const id = setInterval(() => setCallSeconds((prev) => prev + 1), 1000);
     return () => clearInterval(id);
   }, [showCallOverlay, callStatus]);
+
+  useEffect(() => {
+    if (!showCallOverlay || callStatus !== "connecting") {
+      stopCallRinging();
+    }
+  }, [showCallOverlay, callStatus, stopCallRinging]);
+
+  useEffect(() => {
+    return () => stopCallRinging();
+  }, [stopCallRinging]);
 
   useEffect(() => {
     if (!showCallOverlay || callStatus !== "ended") return;
@@ -426,6 +449,7 @@ export function HomeScreen() {
 
   const handleCall = async (contact: FamilyContact) => {
     stopSpeaking().catch(() => {});
+    stopCallRinging();
     setActiveContact(contact);
     setCallStatus("connecting");
     setCallSeconds(0);
@@ -433,7 +457,8 @@ export function HomeScreen() {
 
     if (contact.phone) {
       setCallRoomUrl(null);
-      notifyDiscordCallRequest(contact.name).catch(() => {});
+      notifyDiscordCallRequest(contact.name, undefined, 1).catch(() => {});
+      notifyNtfyCallRing(contact.name, undefined, 1).catch(() => {});
       logCaregiverEvent({
         title: `📞 ${contact.name}에게 전화`,
         detail: `부모님께서 [${contact.name}] 버튼을 누르셨습니다.`,
@@ -450,17 +475,29 @@ export function HomeScreen() {
         playsInSilentModeIOS: true,
       });
     } catch {
-      // Proceed even if audio mode setup fails so Discord alert still sends
+      // Proceed even if audio mode setup fails so Discord/ntfy alerts still send
     }
 
     const room = createCallRoom(contact.id);
     setCallRoomUrl(room.parentUrl);
-    notifyDiscordCallRequest(contact.name, room.familyJoinUrl).catch(() => {});
+    notifyDiscordCallRequest(contact.name, room.familyJoinUrl, 1).catch(() => {});
+    notifyNtfyCallRing(contact.name, room.familyJoinUrl, 1).catch(() => {});
     logCaregiverEvent({
       title: `📞 ${contact.name}에게 무료 통화 요청`,
       detail: `VDO.Ninja 통화방 생성: ${room.roomId}`,
       type: "info",
     }).catch(() => {});
+
+    let ringCount = 1;
+    ringIntervalRef.current = setInterval(() => {
+      ringCount += 1;
+      if (ringCount > 6) {
+        stopCallRinging();
+        return;
+      }
+      notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
+      notifyNtfyCallRing(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
+    }, 5000);
   };
 
   const handleMedComplete = () => {
@@ -502,6 +539,7 @@ export function HomeScreen() {
       setTaxiLocationText(addrText);
       await Promise.allSettled([
         notifyDiscordTaxiRequest(dest, loc),
+        notifyNtfyTaxiRequest(dest, loc),
         logCaregiverEvent({
           title: "🚕 택시 호출 요청",
           detail: `목적지: [${dest}] — 현재 위치: ${addrText}`,
@@ -525,6 +563,7 @@ export function HomeScreen() {
       setSosLocationText(loc ? `📍 ${loc.address}` : "📍 위치 확인 불가 (알림만 전송됨)");
       await Promise.allSettled([
         notifyDiscordSos(loc),
+        notifyNtfySos(loc),
         logCaregiverEvent({
           title: "🚨 긴급 호출 (SOS)",
           detail: `부모님께서 긴급 버튼을 누르셨습니다. ${loc ? `위치: ${loc.address}` : "위치 확인 불가"}`,
@@ -1057,6 +1096,7 @@ export function HomeScreen() {
           <TouchableOpacity
             style={styles.endCallBtn}
             onPress={() => {
+              stopCallRinging();
               setCallRoomUrl(null);
               setShowCallOverlay(false);
               setCallStatus("connecting");
