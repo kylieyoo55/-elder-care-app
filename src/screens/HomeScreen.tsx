@@ -725,6 +725,9 @@ export function HomeScreen() {
             <TouchableOpacity style={styles.iconChip} onPress={() => setIsAlbumMode(true)}>
               <Text style={styles.iconChipText}>🖼️</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.iconChip} onPress={() => setShowSettings(true)}>
+              <Text style={styles.iconChipText}>⚙️</Text>
+            </TouchableOpacity>
           </View>
           <Text style={styles.timeText}>{clock.timeLabel}</Text>
         </View>
