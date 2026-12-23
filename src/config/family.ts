@@ -20,7 +20,7 @@ export const FAMILY_CONTACTS: FamilyContact[] = [
     name: "보라",
     phone: "",
     photo: require("../../assets/family/bora.jpg"),
-    discordUserId: "",
+    discordUserId: "1425009459381534750",
     ntfyTopic: "eldercare-bora-k7m9p4x2",
   },
   {
@@ -28,7 +28,7 @@ export const FAMILY_CONTACTS: FamilyContact[] = [
     name: "재권",
     phone: "",
     photo: require("../../assets/family/jaekwon.png"),
-    discordUserId: "",
+    discordUserId: "1584840492951150616",
     ntfyTopic: "eldercare-jaekwon-k7m9p4x2",
   },
 ];
