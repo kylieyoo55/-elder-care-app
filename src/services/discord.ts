@@ -213,12 +213,9 @@ async function sendDiscordDirectMessage(
 export async function notifyDiscordCallRequest(
   contactName: string,
   callUrl?: string,
-  ringCount?: number,
-  discordUserId?: string
+  ringCount?: number
 ): Promise<boolean> {
   const isRepeat = Boolean(ringCount && ringCount > 1);
-  // Suppress Discord's regular message ding when ntfy handles distinct phone ringing
-  const silent = isNtfyConfigured;
   const title = isRepeat
     ? `🔔🔔🔔 ${contactName}님, 전화 울리는 중! (${ringCount}회차)`
     : `📞 ${contactName}님, 통화 요청!`;
@@ -238,22 +235,8 @@ export async function notifyDiscordCallRequest(
   if (!isRepeat) {
     fields.push({
       name: "💼 일하는 중이라면? (전화 끊고 메시지 전달)",
-      value: "이 채팅에 답장(예: `일하는 중이라 이따 전화할게요`)을 보내시면 부모님 전화가 자동으로 끊기고 메시지가 큰 글씨+음성으로 전달됩니다!",
+      value: "이 단체톡에 답장(예: `일하는 중이라 이따 전화할게요`)을 보내시면 부모님 전화가 자동으로 끊기고 메시지가 큰 글씨+음성으로 전달됩니다!",
     });
-  }
-
-  if (discordUserId?.trim()) {
-    const dmSent = await sendDiscordDirectMessage(
-      discordUserId,
-      {
-        title,
-        description,
-        color,
-        ...(fields.length > 0 ? { fields } : {}),
-      },
-      { silent }
-    );
-    if (dmSent) return true;
   }
 
   return sendDiscordAlert({
@@ -262,7 +245,6 @@ export async function notifyDiscordCallRequest(
     description,
     color,
     ...(fields.length > 0 ? { fields } : {}),
-    silent,
   });
 }
 
@@ -304,7 +286,6 @@ export async function notifyDiscordSos(
     color: COLOR_DANGER,
     location,
     ...(fields.length > 0 ? { fields } : {}),
-    silent: isNtfyConfigured,
   });
 }
 

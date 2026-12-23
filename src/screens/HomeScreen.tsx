@@ -22,7 +22,6 @@ import { CalendarModal } from "../components/CalendarModal";
 import { FAMILY_CONTACTS } from "../config/family";
 import {
   DiscordReply,
-  fetchLatestDirectReply,
   fetchLatestFamilyReply,
   isDiscordConfigured,
   isDiscordReplyConfigured,
@@ -338,33 +337,37 @@ export function HomeScreen() {
     [closeCallOverlay, speak]
   );
 
-  // 1:1 전화 연결 대기 중 상대방이 디스코드 개인 DM으로 답장하면 즉시 전화 종료 + 메시지 표시
+  // 전화 연결 대기 중 단체톡(#일반)에 답장이 오면 3초 안에 즉시 전화 종료 + 메시지 표시
   useEffect(() => {
     if (
       !showCallOverlay ||
       callStatus !== "connecting" ||
       isEmergencyCall ||
-      !activeContact?.discordUserId
+      !isDiscordReplyConfigured
     ) {
       return;
     }
     let cancelled = false;
-    const userId = activeContact.discordUserId;
-    const checkDm = () => {
-      fetchLatestDirectReply(userId, callStartedAtRef.current)
+    const checkGroupReply = () => {
+      fetchLatestFamilyReply()
         .then((reply) => {
-          if (reply && !cancelled) {
+          if (
+            reply &&
+            !cancelled &&
+            reply.id !== lastSeenReplyIdRef.current &&
+            Date.parse(reply.timestamp) > callStartedAtRef.current
+          ) {
             handleBusyReplyDuringCall(reply);
           }
         })
         .catch(() => {});
     };
-    const id = setInterval(checkDm, 3000);
+    const id = setInterval(checkGroupReply, 3000);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
-  }, [showCallOverlay, callStatus, isEmergencyCall, activeContact, handleBusyReplyDuringCall]);
+  }, [showCallOverlay, callStatus, isEmergencyCall, handleBusyReplyDuringCall]);
 
   useEffect(() => {
     if (!showMedDone) return;
@@ -555,8 +558,8 @@ export function HomeScreen() {
 
     if (contact.phone) {
       setCallRoomUrl(null);
-      notifyDiscordCallRequest(contact.name, undefined, 1, contact.discordUserId).catch(() => {});
-      notifyNtfyCallRing(contact.name, undefined, 1, contact.ntfyTopic).catch(() => {});
+      notifyDiscordCallRequest(contact.name, undefined, 1).catch(() => {});
+      notifyNtfyCallRing(contact.name, undefined, 1).catch(() => {});
       logCaregiverEvent({
         title: `📞 ${contact.name}에게 전화`,
         detail: `부모님께서 [${contact.name}] 버튼을 누르셨습니다.`,
@@ -576,10 +579,11 @@ export function HomeScreen() {
       // Proceed even if audio mode setup fails so Discord/ntfy alerts still send
     }
 
-    const room = createCallRoom(contact.id);
+    const room = createCallRoom(contact.id, { isGroup: true });
     setCallRoomUrl(room.parentUrl);
-    notifyDiscordCallRequest(contact.name, room.familyJoinUrl, 1, contact.discordUserId).catch(() => {});
-    notifyNtfyCallRing(contact.name, room.familyJoinUrl, 1, contact.ntfyTopic).catch(() => {});
+    // 단체톡(#일반) + 가족 공용 ntfy 큰 알람소리(Priority 5) 동시 발송
+    notifyDiscordCallRequest(contact.name, room.familyJoinUrl, 1).catch(() => {});
+    notifyNtfyCallRing(contact.name, room.familyJoinUrl, 1).catch(() => {});
     logCaregiverEvent({
       title: `📞 ${contact.name}에게 무료 통화 요청`,
       detail: `VDO.Ninja 통화방 생성: ${room.roomId}`,
@@ -593,11 +597,10 @@ export function HomeScreen() {
         stopCallRinging();
         return;
       }
-      // ntfy가 켜져 있으면 ntfy 긴급 벨소리만 반복 (디스코드 메시지 알림음/도배 방지)
-      if (isNtfyConfigured) {
-        notifyNtfyCallRing(contact.name, room.familyJoinUrl, ringCount, contact.ntfyTopic).catch(() => {});
-      } else {
-        notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount, contact.discordUserId).catch(() => {});
+      // ntfy 공용 토픽 큰 알람소리 5초마다 반복 + 디스코드 단체톡도 2회마다 재알림
+      notifyNtfyCallRing(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
+      if (!isNtfyConfigured || ringCount % 2 === 1) {
+        notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
       }
     }, 5000);
   };
