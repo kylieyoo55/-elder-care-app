@@ -1,8 +1,15 @@
 import { Audio } from "expo-av";
 
+export async function ensureMicPermissionOnce(): Promise<boolean> {
+  const current = await Audio.getPermissionsAsync();
+  if (current.granted) return true;
+  const requested = await Audio.requestPermissionsAsync();
+  return requested.granted;
+}
+
 export async function startVoiceRecording(): Promise<Audio.Recording> {
-  const permission = await Audio.requestPermissionsAsync();
-  if (permission.status !== "granted") {
+  const granted = await ensureMicPermissionOnce();
+  if (!granted) {
     throw new Error("마이크 권한이 필요합니다. 기기 설정에서 마이크 권한을 허용해주세요.");
   }
 

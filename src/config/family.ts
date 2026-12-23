@@ -14,6 +14,10 @@ export const FAMILY_CONTACTS: FamilyContact[] = [
     photo: require("../../assets/family/yeseul.jpg"),
     discordUserId: "499868422255935488",
     ntfyTopic: "eldercare-yeseul-k7m9p4x2",
+    timeZone: "Pacific/Auckland",
+    locationLabel: "뉴질랜드",
+    sleepStartHour: 0,
+    sleepEndHour: 8,
   },
   {
     id: "bora",
@@ -22,6 +26,10 @@ export const FAMILY_CONTACTS: FamilyContact[] = [
     photo: require("../../assets/family/bora.jpg"),
     discordUserId: "1425009459381534750",
     ntfyTopic: "eldercare-bora-k7m9p4x2",
+    timeZone: "Australia/Sydney",
+    locationLabel: "호주 시드니",
+    sleepStartHour: 0,
+    sleepEndHour: 8,
   },
   {
     id: "jaekwon",
@@ -30,5 +38,9 @@ export const FAMILY_CONTACTS: FamilyContact[] = [
     photo: require("../../assets/family/jaekwon.png"),
     discordUserId: "1584840492951150616",
     ntfyTopic: "eldercare-jaekwon-k7m9p4x2",
+    timeZone: "Australia/Sydney",
+    locationLabel: "호주 시드니",
+    sleepStartHour: 0,
+    sleepEndHour: 8,
   },
 ];

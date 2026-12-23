@@ -22,6 +22,7 @@ import { CalendarModal } from "../components/CalendarModal";
 import { FAMILY_CONTACTS } from "../config/family";
 import {
   DiscordReply,
+  fetchLatestDirectReply,
   fetchLatestFamilyReply,
   isDiscordConfigured,
   isDiscordReplyConfigured,
@@ -47,6 +48,7 @@ import { db, ensureSignedIn, logCaregiverEvent } from "../services/firebase";
 import { AlbumPhoto, FALLBACK_ALBUM_PHOTOS, loadLocalAlbumPhotos } from "../services/localAlbum";
 import { getCurrentLocationInfo } from "../services/location";
 import {
+  isNtfyConfigured,
   notifyNtfyCallRing,
   notifyNtfySos,
   notifyNtfyTaxiRequest,
@@ -61,7 +63,12 @@ import {
   parseVoiceSchedule,
   useEvents,
 } from "../services/schedule";
-import { startVoiceRecording, stopVoiceRecording } from "../services/voiceRecorder";
+import { ContactSleepStatus, getContactSleepStatus } from "../services/timezone";
+import {
+  ensureMicPermissionOnce,
+  startVoiceRecording,
+  stopVoiceRecording,
+} from "../services/voiceRecorder";
 import { createCallRoom } from "../services/voiceCall";
 import { FamilyContact } from "../types";
 import { SettingsScreen } from "./SettingsScreen";
@@ -136,9 +143,14 @@ export function HomeScreen() {
   const [medOverride, setMedOverride] = useState<MedKind | null>(null);
   const [activeContact, setActiveContact] = useState<FamilyContact | null>(null);
   const [showCallOverlay, setShowCallOverlay] = useState(false);
+  const [isEmergencyCall, setIsEmergencyCall] = useState(false);
   const [callRoomUrl, setCallRoomUrl] = useState<string | null>(null);
   const [callStatus, setCallStatus] = useState<"connecting" | "connected" | "ended">("connecting");
   const [callSeconds, setCallSeconds] = useState(0);
+  const [sleepingNotice, setSleepingNotice] = useState<{
+    contact: FamilyContact;
+    status: ContactSleepStatus;
+  } | null>(null);
   const [showMedDone, setShowMedDone] = useState(false);
   const [medDoneKind, setMedDoneKind] = useState<MedKind>("insulin");
   const [medCountdown, setMedCountdown] = useState(3);
@@ -155,6 +167,10 @@ export function HomeScreen() {
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ringIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const callStartedAtRef = useRef<number>(0);
+  const lastBusyReplyIdRef = useRef<string | null>(null);
+  const isRingingSingleCallRef = useRef<boolean>(false);
+  const callSessionIdRef = useRef<number>(0);
 
   const stopCallRinging = useCallback(() => {
     if (ringIntervalRef.current) {
@@ -162,6 +178,21 @@ export function HomeScreen() {
       ringIntervalRef.current = null;
     }
   }, []);
+
+  const closeCallOverlay = useCallback(() => {
+    callSessionIdRef.current += 1;
+    stopCallRinging();
+    setCallRoomUrl(null);
+    setShowCallOverlay(false);
+    setIsEmergencyCall(false);
+    setCallStatus("connecting");
+    setCallSeconds(0);
+    setSosLocationText(null);
+    Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+    }).catch(() => {});
+  }, [stopCallRinging]);
 
   const now = new Date();
   const nextEvent = getNextEvent(events, now);
@@ -205,6 +236,7 @@ export function HomeScreen() {
 
   const hasActiveModal =
     showCallOverlay ||
+    Boolean(sleepingNotice) ||
     showMedDone ||
     taxiStep !== "none" ||
     showSosDone ||
@@ -276,19 +308,63 @@ export function HomeScreen() {
   }, [stopCallRinging]);
 
   useEffect(() => {
+    isRingingSingleCallRef.current =
+      showCallOverlay && callStatus === "connecting" && !isEmergencyCall;
+  }, [showCallOverlay, callStatus, isEmergencyCall]);
+
+  useEffect(() => {
     if (!showCallOverlay || callStatus !== "ended") return;
     const id = setTimeout(() => {
-      setCallRoomUrl(null);
-      setShowCallOverlay(false);
-      setCallStatus("connecting");
-      setCallSeconds(0);
-      Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
-      }).catch(() => {});
+      closeCallOverlay();
     }, 2500);
     return () => clearTimeout(id);
-  }, [showCallOverlay, callStatus]);
+  }, [showCallOverlay, callStatus, closeCallOverlay]);
+
+  const handleBusyReplyDuringCall = useCallback(
+    (reply: DiscordReply) => {
+      if (reply.id === lastBusyReplyIdRef.current) return;
+      lastBusyReplyIdRef.current = reply.id;
+      lastSeenReplyIdRef.current = reply.id;
+      AsyncStorage.setItem(LAST_REPLY_ID_KEY, reply.id).catch(() => {});
+
+      closeCallOverlay();
+      setLatestReply(reply);
+      setIsAlbumMode(false);
+      setShowReplyPopup(true);
+      speak(
+        `${reply.authorName}님이 지금 통화가 어려워서 메시지를 보냈어요. ${reply.content}`
+      );
+    },
+    [closeCallOverlay, speak]
+  );
+
+  // 1:1 전화 연결 대기 중 상대방이 디스코드 개인 DM으로 답장하면 즉시 전화 종료 + 메시지 표시
+  useEffect(() => {
+    if (
+      !showCallOverlay ||
+      callStatus !== "connecting" ||
+      isEmergencyCall ||
+      !activeContact?.discordUserId
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const userId = activeContact.discordUserId;
+    const checkDm = () => {
+      fetchLatestDirectReply(userId, callStartedAtRef.current)
+        .then((reply) => {
+          if (reply && !cancelled) {
+            handleBusyReplyDuringCall(reply);
+          }
+        })
+        .catch(() => {});
+    };
+    const id = setInterval(checkDm, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [showCallOverlay, callStatus, isEmergencyCall, activeContact, handleBusyReplyDuringCall]);
 
   useEffect(() => {
     if (!showMedDone) return;
@@ -330,6 +406,15 @@ export function HomeScreen() {
         return;
       }
 
+      if (
+        isRingingSingleCallRef.current &&
+        reply.id !== lastSeenReplyIdRef.current &&
+        Date.parse(reply.timestamp) > callStartedAtRef.current
+      ) {
+        handleBusyReplyDuringCall(reply);
+        return;
+      }
+
       setLatestReply(reply);
       if (reply.id !== lastSeenReplyIdRef.current) {
         lastSeenReplyIdRef.current = reply.id;
@@ -339,7 +424,7 @@ export function HomeScreen() {
         speak(`${reply.authorName}님에게서 답장이 왔어요. ${reply.content}`);
       }
     },
-    [speak]
+    [speak, handleBusyReplyDuringCall]
   );
 
   // 저장된 마지막 답장 ID 로드
@@ -450,7 +535,20 @@ export function HomeScreen() {
   const handleCall = async (contact: FamilyContact) => {
     stopSpeaking().catch(() => {});
     stopCallRinging();
+
+    // 현지 수면 시간(예: 뉴질랜드/시드니 밤 12시~아침 8시)이면 전화를 걸지 않고 안내 화면 표시
+    const sleepStatus = getContactSleepStatus(contact);
+    if (sleepStatus.isSleeping) {
+      setSleepingNotice({ contact, status: sleepStatus });
+      speak(
+        `지금은 ${contact.name}님이 자는 시간이에요. ${sleepStatus.locationLabel}은 현재 ${sleepStatus.localTimeText}라서 전화가 울리지 않아요. 아침에 볼 메시지를 남기실 수 있어요.`
+      );
+      return;
+    }
+
+    callStartedAtRef.current = Date.now();
     setActiveContact(contact);
+    setIsEmergencyCall(false);
     setCallStatus("connecting");
     setCallSeconds(0);
     setShowCallOverlay(true);
@@ -469,7 +567,7 @@ export function HomeScreen() {
     }
 
     try {
-      await Audio.requestPermissionsAsync();
+      await ensureMicPermissionOnce();
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
@@ -495,8 +593,12 @@ export function HomeScreen() {
         stopCallRinging();
         return;
       }
-      notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount, contact.discordUserId).catch(() => {});
-      notifyNtfyCallRing(contact.name, room.familyJoinUrl, ringCount, contact.ntfyTopic).catch(() => {});
+      // ntfy가 켜져 있으면 ntfy 긴급 벨소리만 반복 (디스코드 메시지 알림음/도배 방지)
+      if (isNtfyConfigured) {
+        notifyNtfyCallRing(contact.name, room.familyJoinUrl, ringCount, contact.ntfyTopic).catch(() => {});
+      } else {
+        notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount, contact.discordUserId).catch(() => {});
+      }
     }, 5000);
   };
 
@@ -553,24 +655,67 @@ export function HomeScreen() {
     }
   };
 
-  const handleSosComplete = () => {
-    setShowSosDone(true);
-    setSosLocationText("현재 위치를 확인하는 중...");
-    speakFull("가족에게 긴급 연락과 현재 위치를 보냈어요. 잠시만 기다려주세요.");
+  const handleSosComplete = async () => {
+    // 긴급 SOS는 수면 시간 제한을 무시하고 가족 3명 단체방 + 공용 ntfy로 즉시 단체 음성통화 호출!
+    stopSpeaking().catch(() => {});
+    stopCallRinging();
+    setSleepingNotice(null);
+    setShowSosDone(false);
 
-    (async () => {
-      const loc = await getCurrentLocationInfo();
-      setSosLocationText(loc ? `📍 ${loc.address}` : "📍 위치 확인 불가 (알림만 전송됨)");
-      await Promise.allSettled([
-        notifyDiscordSos(loc),
-        notifyNtfySos(loc),
-        logCaregiverEvent({
-          title: "🚨 긴급 호출 (SOS)",
-          detail: `부모님께서 긴급 버튼을 누르셨습니다. ${loc ? `위치: ${loc.address}` : "위치 확인 불가"}`,
-          type: "danger",
-        }),
-      ]);
-    })().catch(() => {});
+    callSessionIdRef.current += 1;
+    const sessionId = callSessionIdRef.current;
+    callStartedAtRef.current = Date.now();
+    setActiveContact(null);
+    setIsEmergencyCall(true);
+    setCallStatus("connecting");
+    setCallSeconds(0);
+    setSosLocationText("현재 위치를 확인하는 중...");
+    setShowCallOverlay(true);
+
+    try {
+      await ensureMicPermissionOnce();
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+      });
+    } catch {
+      // Proceed even if audio setup fails so SOS alerts still send
+    }
+
+    if (callSessionIdRef.current !== sessionId) return;
+
+    const room = createCallRoom("emergency", { isGroup: true });
+    setCallRoomUrl(room.parentUrl);
+
+    const loc = await getCurrentLocationInfo().catch(() => null);
+    if (callSessionIdRef.current !== sessionId) return;
+    setSosLocationText(loc ? `📍 ${loc.address}` : "📍 위치 확인 불가 (긴급 통화 연결 중)");
+
+    await Promise.allSettled([
+      notifyDiscordSos(loc, room.familyJoinUrl),
+      notifyNtfySos(loc, room.familyJoinUrl, 1),
+      logCaregiverEvent({
+        title: "🚨 긴급 SOS 단체 통화 호출",
+        detail: `부모님께서 긴급 버튼을 누르셨습니다. ${loc ? `위치: ${loc.address}` : "위치 확인 불가"} (통화방: ${room.roomId})`,
+        type: "danger",
+      }),
+    ]);
+
+    if (callSessionIdRef.current !== sessionId) return;
+
+    let ringCount = 1;
+    ringIntervalRef.current = setInterval(() => {
+      if (callSessionIdRef.current !== sessionId) {
+        stopCallRinging();
+        return;
+      }
+      ringCount += 1;
+      if (ringCount > 6) {
+        stopCallRinging();
+        return;
+      }
+      notifyNtfySos(loc, room.familyJoinUrl, ringCount).catch(() => {});
+    }, 5000);
   };
 
   // 🎤 말로 일정 올리기: 짧은 안내 완료 후 녹음 → ElevenLabs STT → 자동 분석 → 달력에 등록
@@ -800,15 +945,29 @@ export function HomeScreen() {
       <View style={styles.grid}>
         {/* 첫째 줄: 예슬 / 보라 / 재권 */}
         <View style={[styles.gridRow, { flex: 1 }]}>
-          {FAMILY_CONTACTS.map((c) => (
-            <Card3D key={c.id} colors={GLASS} style={styles.flexCard} onPress={() => handleCall(c)}>
-              <Image source={c.photo} style={styles.avatar} resizeMode="cover" />
-              <Text style={styles.contactName}>{c.name}</Text>
-              <View style={styles.callPill}>
-                <Text style={styles.callPillText}>📞 전화</Text>
-              </View>
-            </Card3D>
-          ))}
+          {FAMILY_CONTACTS.map((c) => {
+            const sleepStatus = getContactSleepStatus(c, now);
+            return (
+              <Card3D key={c.id} colors={GLASS} style={styles.flexCard} onPress={() => handleCall(c)}>
+                <Image
+                  source={c.photo}
+                  style={[styles.avatar, sleepStatus.isSleeping && styles.avatarSleeping]}
+                  resizeMode="cover"
+                />
+                <Text style={styles.contactName}>{c.name}</Text>
+                <View style={[styles.callPill, sleepStatus.isSleeping && styles.sleepPill]}>
+                  <Text
+                    style={[
+                      styles.callPillText,
+                      sleepStatus.isSleeping && styles.sleepPillText,
+                    ]}
+                  >
+                    {sleepStatus.isSleeping ? "🌙 자는 시간" : "📞 전화"}
+                  </Text>
+                </View>
+              </Card3D>
+            );
+          })}
         </View>
 
         {/* 둘째 줄: 인슐린/약 + 택시 */}
@@ -1043,11 +1202,12 @@ export function HomeScreen() {
         </View>
       </Modal>
 
-      {/* 전화 연결 */}
+      {/* 전화 연결 (1:1 통화 및 긴급 단체 통화 공용) */}
       <Modal visible={showCallOverlay} animationType="fade" transparent={false}>
         <View
           style={[
             styles.callOverlay,
+            isEmergencyCall && styles.callOverlayEmergency,
             callStatus === "connected" && styles.callOverlayConnected,
             callStatus === "ended" && styles.callOverlayEnded,
           ]}
@@ -1065,28 +1225,51 @@ export function HomeScreen() {
             {callStatus === "connected" ? (
               <View style={styles.callStatusPill}>
                 <Text style={styles.callStatusPillText}>
-                  🟢 통화 중 · {formatCallDuration(callSeconds)}
+                  {isEmergencyCall ? "🟢 긴급 통화 중" : "🟢 통화 중"} ·{" "}
+                  {formatCallDuration(callSeconds)}
                 </Text>
               </View>
             ) : (
-              <Text style={styles.callConnecting}>
-                {callStatus === "ended" ? "통화가 종료되었어요" : "연결 중입니다..."}
+              <Text style={[styles.callConnecting, isEmergencyCall && { color: "#FEE2E2" }]}>
+                {callStatus === "ended"
+                  ? "통화가 종료되었어요"
+                  : isEmergencyCall
+                    ? "가족 3명 모두에게 긴급 호출 중..."
+                    : "연결 중입니다..."}
               </Text>
             )}
-            <Text style={styles.callTarget}>{activeContact?.name}</Text>
-            <Text style={styles.callSub}>
+            <Text style={styles.callTarget}>
+              {isEmergencyCall ? "긴급 단체 통화" : activeContact?.name}
+            </Text>
+            <Text style={[styles.callSub, isEmergencyCall && { color: "#FEE2E2" }]}>
               {callStatus === "connected"
                 ? "연결되었습니다! 지금 말씀하세요"
                 : callStatus === "ended"
                   ? "잠시 후 메인 화면으로 돌아가요"
-                  : callRoomUrl
-                    ? `${activeContact?.name ?? "가족"}님이 전화를 받을 때까지 기다려 주세요`
-                    : isDiscordConfigured
-                      ? "디스코드 가족방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
-                      : "가족에게 연락 요청을 보냈어요"}
+                  : isEmergencyCall
+                    ? "예슬 · 보라 · 재권 중 먼저 받는 가족과\n바로 통화가 연결됩니다"
+                    : callRoomUrl
+                      ? `${activeContact?.name ?? "가족"}님이 전화를 받을 때까지 기다려 주세요`
+                      : isDiscordConfigured
+                        ? "디스코드 가족방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
+                        : "가족에게 연락 요청을 보냈어요"}
             </Text>
+            {isEmergencyCall && sosLocationText ? (
+              <View style={styles.sosLocationPill}>
+                <Text style={styles.sosLocationText}>{sosLocationText}</Text>
+              </View>
+            ) : null}
           </View>
-          {activeContact ? (
+          {isEmergencyCall ? (
+            <View
+              style={[
+                styles.emergencyCallCircle,
+                callStatus === "connected" && styles.callAvatarConnected,
+              ]}
+            >
+              <Text style={{ fontSize: 78 }}>🚨</Text>
+            </View>
+          ) : activeContact ? (
             <Image
               source={activeContact.photo}
               style={[
@@ -1097,24 +1280,78 @@ export function HomeScreen() {
             />
           ) : null}
           <TouchableOpacity
-            style={styles.endCallBtn}
+            style={[
+              styles.endCallBtn,
+              isEmergencyCall && callStatus === "connecting" && styles.endEmergencyBtn,
+            ]}
             onPress={() => {
-              stopCallRinging();
-              setCallRoomUrl(null);
-              setShowCallOverlay(false);
-              setCallStatus("connecting");
-              setCallSeconds(0);
               stopSpeaking().catch(() => {});
-              Audio.setAudioModeAsync({
-                allowsRecordingIOS: false,
-                playsInSilentModeIOS: true,
-              }).catch(() => {});
+              closeCallOverlay();
             }}
           >
-            <Text style={styles.endCallText}>
-              {callStatus === "ended" ? "닫기" : "전화 끊기"}
+            <Text
+              style={[
+                styles.endCallText,
+                isEmergencyCall && callStatus === "connecting" && { color: "#B91C1C" },
+              ]}
+            >
+              {callStatus === "ended"
+                ? "닫기"
+                : isEmergencyCall
+                  ? "긴급 통화 종료"
+                  : "전화 끊기"}
             </Text>
           </TouchableOpacity>
+        </View>
+      </Modal>
+
+      {/* 가족 수면 시간 안내 (현지 밤 12시~아침 8시 전화 자동 차단) */}
+      <Modal visible={Boolean(sleepingNotice)} animationType="fade" transparent={false}>
+        <View style={styles.sleepOverlay}>
+          <View style={styles.overlayHeaderCenter}>
+            <Text style={{ fontSize: 56, marginBottom: 8 }}>🌙</Text>
+            <Text style={styles.sleepTitle}>
+              지금은 {sleepingNotice?.contact.name}님이{"\n"}자는 시간이에요
+            </Text>
+            <View style={styles.sleepTimePill}>
+              <Text style={styles.sleepTimePillText}>
+                {sleepingNotice?.status.locationLabel} 현지 시각 ·{" "}
+                {sleepingNotice?.status.localTimeText}
+              </Text>
+            </View>
+            <Text style={styles.sleepBody}>
+              밤 12시 ~ {sleepingNotice?.status.wakeUpText}은 쉬는 시간이라{"\n"}전화벨이 울리지 않아요.{"\n"}
+              급한 일은 빨간 🚨 긴급 버튼을 꾹 눌러주세요.
+            </Text>
+          </View>
+          {sleepingNotice?.contact ? (
+            <Image
+              source={sleepingNotice.contact.photo}
+              style={styles.sleepAvatar}
+              resizeMode="cover"
+            />
+          ) : null}
+          <View style={{ width: "100%", gap: 12 }}>
+            <TouchableOpacity
+              style={styles.sleepMsgBtn}
+              onPress={() => {
+                stopSpeaking().catch(() => {});
+                setSleepingNotice(null);
+                handleVoiceMessage();
+              }}
+            >
+              <Text style={styles.sleepMsgBtnText}>💬 아침에 볼 메시지 남기기</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.sleepCloseBtn}
+              onPress={() => {
+                stopSpeaking().catch(() => {});
+                setSleepingNotice(null);
+              }}
+            >
+              <Text style={styles.sleepCloseBtnText}>홈으로 돌아가기</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </Modal>
 
@@ -1348,9 +1585,12 @@ const styles = StyleSheet.create({
   flexCard: { flex: 1 },
 
   avatar: { width: 70, height: 70, borderRadius: 35, borderWidth: 3, borderColor: "#FFFFFF", backgroundColor: "#E2E8F0" },
+  avatarSleeping: { opacity: 0.72 },
   contactName: { fontSize: 22, fontWeight: "900", color: "#1F2D1F", marginTop: 8 },
   callPill: { marginTop: 6, backgroundColor: "#1F2D1F", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
   callPillText: { fontSize: 13, fontWeight: "800", color: "#FFFFFF" },
+  sleepPill: { backgroundColor: "#312E81" },
+  sleepPillText: { color: "#E0E7FF" },
 
   cardCenter: { alignItems: "center", justifyContent: "center", gap: 6, zIndex: 2 },
   bigIconCircle: { width: 72, height: 72, borderRadius: 36, backgroundColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.6)" },
@@ -1408,6 +1648,7 @@ const styles = StyleSheet.create({
   replyCloseText: { fontSize: 22, fontWeight: "900", color: "#FFFFFF" },
 
   callOverlay: { flex: 1, backgroundColor: "#1F3A1C", justifyContent: "space-between", alignItems: "center", padding: 32 },
+  callOverlayEmergency: { backgroundColor: "#DC2626" },
   callOverlayConnected: { backgroundColor: "#0F9D6B" },
   callOverlayEnded: { backgroundColor: "#1E293B" },
   callStatusPill: { backgroundColor: "rgba(255,255,255,0.22)", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, borderWidth: 2, borderColor: "rgba(255,255,255,0.7)" },
@@ -1418,8 +1659,21 @@ const styles = StyleSheet.create({
   callSub: { fontSize: 18, color: "#E3F2DD", marginTop: 6, textAlign: "center", lineHeight: 26 },
   callAvatar: { width: 180, height: 180, borderRadius: 90, borderWidth: 6, borderColor: "#FFFFFF" },
   callAvatarConnected: { borderWidth: 10, borderColor: "#D1FAE5" },
+  emergencyCallCircle: { width: 180, height: 180, borderRadius: 90, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 6, borderColor: "#FECACA" },
   endCallBtn: { width: "100%", paddingVertical: 20, borderRadius: 24, backgroundColor: "#DC2626", alignItems: "center" },
+  endEmergencyBtn: { backgroundColor: "#FFFFFF" },
   endCallText: { fontSize: 28, fontWeight: "900", color: "#FFFFFF" },
+
+  sleepOverlay: { flex: 1, backgroundColor: "#1E293B", justifyContent: "space-between", alignItems: "center", padding: 28 },
+  sleepTitle: { fontSize: 32, fontWeight: "900", color: "#FFFFFF", textAlign: "center", lineHeight: 42 },
+  sleepTimePill: { marginTop: 14, backgroundColor: "#312E81", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: "#818CF8" },
+  sleepTimePillText: { fontSize: 17, fontWeight: "800", color: "#E0E7FF" },
+  sleepBody: { fontSize: 18, fontWeight: "600", color: "#CBD5E1", textAlign: "center", marginTop: 14, lineHeight: 28 },
+  sleepAvatar: { width: 150, height: 150, borderRadius: 75, borderWidth: 5, borderColor: "#818CF8", opacity: 0.9 },
+  sleepMsgBtn: { width: "100%", paddingVertical: 18, borderRadius: 22, backgroundColor: "#7C3AED", alignItems: "center" },
+  sleepMsgBtnText: { fontSize: 22, fontWeight: "900", color: "#FFFFFF" },
+  sleepCloseBtn: { width: "100%", paddingVertical: 18, borderRadius: 22, backgroundColor: "#FFFFFF", alignItems: "center" },
+  sleepCloseBtnText: { fontSize: 22, fontWeight: "900", color: "#1E293B" },
 
   doneOverlay: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 },
   checkCircle: { width: 112, height: 112, borderRadius: 56, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", marginBottom: 24 },

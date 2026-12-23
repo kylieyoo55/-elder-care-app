@@ -20,4 +20,12 @@ export interface FamilyContact {
   photo: ImageSourcePropType;
   discordUserId?: string;
   ntfyTopic?: string;
+  /** IANA timezone name (e.g., "Pacific/Auckland", "Australia/Sydney") */
+  timeZone?: string;
+  /** Short Korean location label shown on sleep screen */
+  locationLabel?: string;
+  /** Local 24h hour when sleep-time call blocking starts (inclusive, default 0 = midnight) */
+  sleepStartHour?: number;
+  /** Local 24h hour when sleep-time call blocking ends (exclusive, default 8 = 8:00 AM) */
+  sleepEndHour?: number;
 }

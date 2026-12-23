@@ -1,10 +1,14 @@
 import { LocationInfo } from "./location";
+import { isNtfyConfigured } from "./ntfy";
 
 const COLOR_INFO = 0x3b82f6;
 const COLOR_SUCCESS = 0x10b981;
 const COLOR_WARNING = 0xf59e0b;
 const COLOR_DANGER = 0xdc2626;
 const COLOR_MESSAGE = 0x8b5cf6;
+
+/** Discord message flag SUPPRESS_NOTIFICATIONS (1 << 12): delivers quietly without Discord ding */
+const DISCORD_FLAG_SUPPRESS_NOTIFICATIONS = 4096;
 
 const dmChannelCache = new Map<string, string>();
 
@@ -92,6 +96,7 @@ export async function sendDiscordAlert(params: {
   color: number;
   location?: LocationInfo | null;
   fields?: DiscordEmbedField[];
+  silent?: boolean;
 }): Promise<boolean> {
   const webhookUrl = getDiscordWebhookUrl();
   if (!webhookUrl) return false;
@@ -113,6 +118,7 @@ export async function sendDiscordAlert(params: {
   const payload = {
     username: "오늘의 안부 효도앱",
     ...(params.content ? { content: params.content } : {}),
+    ...(params.silent ? { flags: DISCORD_FLAG_SUPPRESS_NOTIFICATIONS } : {}),
     embeds: [
       {
         title: params.title,
@@ -138,6 +144,33 @@ export async function sendDiscordAlert(params: {
   return true;
 }
 
+async function getOrCreateDmChannelId(userId: string): Promise<string | null> {
+  const { botToken } = getDiscordBotConfig();
+  const trimmedId = userId.trim();
+  if (!botToken || !trimmedId) return null;
+
+  const cached = dmChannelCache.get(trimmedId);
+  if (cached) return cached;
+
+  try {
+    const dmRes = await fetch("https://discord.com/api/v10/users/@me/channels", {
+      method: "POST",
+      headers: {
+        Authorization: `Bot ${botToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ recipient_id: trimmedId }),
+    });
+    if (!dmRes.ok) return null;
+    const dmData = (await dmRes.json()) as { id?: string };
+    if (!dmData?.id) return null;
+    dmChannelCache.set(trimmedId, dmData.id);
+    return dmData.id;
+  } catch {
+    return null;
+  }
+}
+
 async function sendDiscordDirectMessage(
   userId: string,
   embed: {
@@ -145,29 +178,15 @@ async function sendDiscordDirectMessage(
     description: string;
     color: number;
     fields?: DiscordEmbedField[];
-  }
+  },
+  options?: { silent?: boolean }
 ): Promise<boolean> {
   const { botToken } = getDiscordBotConfig();
-  const trimmedId = userId.trim();
-  if (!botToken || !trimmedId) return false;
+  if (!botToken) return false;
 
   try {
-    let dmChannelId = dmChannelCache.get(trimmedId);
-    if (!dmChannelId) {
-      const dmRes = await fetch("https://discord.com/api/v10/users/@me/channels", {
-        method: "POST",
-        headers: {
-          Authorization: `Bot ${botToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ recipient_id: trimmedId }),
-      });
-      if (!dmRes.ok) return false;
-      const dmData = (await dmRes.json()) as { id?: string };
-      if (!dmData?.id) return false;
-      dmChannelId = dmData.id;
-      dmChannelCache.set(trimmedId, dmChannelId);
-    }
+    const dmChannelId = await getOrCreateDmChannelId(userId);
+    if (!dmChannelId) return false;
 
     const msgRes = await fetch(`https://discord.com/api/v10/channels/${dmChannelId}/messages`, {
       method: "POST",
@@ -176,6 +195,7 @@ async function sendDiscordDirectMessage(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        ...(options?.silent ? { flags: DISCORD_FLAG_SUPPRESS_NOTIFICATIONS } : {}),
         embeds: [
           {
             ...embed,
@@ -197,6 +217,8 @@ export async function notifyDiscordCallRequest(
   discordUserId?: string
 ): Promise<boolean> {
   const isRepeat = Boolean(ringCount && ringCount > 1);
+  // Suppress Discord's regular message ding when ntfy handles distinct phone ringing
+  const silent = isNtfyConfigured;
   const title = isRepeat
     ? `🔔🔔🔔 ${contactName}님, 전화 울리는 중! (${ringCount}회차)`
     : `📞 ${contactName}님, 통화 요청!`;
@@ -206,22 +228,31 @@ export async function notifyDiscordCallRequest(
       ? `부모님께서 [${contactName}] 버튼을 누르셨어요. 아래 링크를 누르면 바로 무료 음성통화가 연결됩니다!`
       : `부모님께서 [${contactName}] 버튼을 누르셨어요. 카카오톡/전화로 바로 연락해 주세요.`;
   const color = isRepeat ? COLOR_DANGER : COLOR_INFO;
-  const fields: DiscordEmbedField[] | undefined = callUrl
-    ? [
-        {
-          name: "📞 무료 음성통화 바로 받기",
-          value: `[여기를 눌러 바로 통화 연결하기](${callUrl})`,
-        },
-      ]
-    : undefined;
+  const fields: DiscordEmbedField[] = [];
+  if (callUrl) {
+    fields.push({
+      name: "📞 무료 음성통화 바로 받기",
+      value: `[여기를 눌러 바로 통화 연결하기](${callUrl})`,
+    });
+  }
+  if (!isRepeat) {
+    fields.push({
+      name: "💼 일하는 중이라면? (전화 끊고 메시지 전달)",
+      value: "이 채팅에 답장(예: `일하는 중이라 이따 전화할게요`)을 보내시면 부모님 전화가 자동으로 끊기고 메시지가 큰 글씨+음성으로 전달됩니다!",
+    });
+  }
 
   if (discordUserId?.trim()) {
-    const dmSent = await sendDiscordDirectMessage(discordUserId, {
-      title,
-      description,
-      color,
-      ...(fields ? { fields } : {}),
-    });
+    const dmSent = await sendDiscordDirectMessage(
+      discordUserId,
+      {
+        title,
+        description,
+        color,
+        ...(fields.length > 0 ? { fields } : {}),
+      },
+      { silent }
+    );
     if (dmSent) return true;
   }
 
@@ -230,7 +261,8 @@ export async function notifyDiscordCallRequest(
     title,
     description,
     color,
-    ...(fields ? { fields } : {}),
+    ...(fields.length > 0 ? { fields } : {}),
+    silent,
   });
 }
 
@@ -253,13 +285,26 @@ export async function notifyDiscordTaxiRequest(
   });
 }
 
-export async function notifyDiscordSos(location: LocationInfo | null): Promise<boolean> {
+export async function notifyDiscordSos(
+  location: LocationInfo | null,
+  emergencyCallUrl?: string
+): Promise<boolean> {
+  const fields: DiscordEmbedField[] = [];
+  if (emergencyCallUrl) {
+    fields.push({
+      name: "🚨 단체 긴급 음성통화 바로 받기 (3명 중 누구나!)",
+      value: `[여기를 눌러 바로 긴급 통화 연결하기](${emergencyCallUrl})`,
+    });
+  }
   return sendDiscordAlert({
     content: "@everyone",
-    title: "🚨 긴급 SOS 호출!",
-    description: "부모님께서 긴급 버튼을 누르셨습니다. 즉시 연락 및 확인해 주세요!",
+    title: "🚨 긴급 SOS 단체 통화 호출!",
+    description:
+      "부모님께서 긴급 버튼을 누르셨습니다! 3명 중 먼저 확인하신 분이 아래 링크를 눌러 바로 통화를 받아주세요!",
     color: COLOR_DANGER,
     location,
+    ...(fields.length > 0 ? { fields } : {}),
+    silent: isNtfyConfigured,
   });
 }
 
@@ -346,6 +391,53 @@ export async function fetchLatestFamilyReply(): Promise<DiscordReply | null> {
         typeof m.content === "string" &&
         m.content.trim().length > 0
     );
+    if (!reply || !reply.content) return null;
+
+    return {
+      id: reply.id,
+      authorName: reply.author?.global_name || reply.author?.username || "가족",
+      content: reply.content.trim(),
+      timestamp: reply.timestamp,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Polls a family member's 1:1 Discord DM channel for a fresh human reply sent after `afterTimestampMs`.
+ * Used while a 1:1 call is ringing so a busy sibling can type a quick message to auto-hang-up and notify parents.
+ */
+export async function fetchLatestDirectReply(
+  userId: string,
+  afterTimestampMs: number
+): Promise<DiscordReply | null> {
+  const { botToken } = getDiscordBotConfig();
+  if (!botToken || !userId.trim()) return null;
+
+  try {
+    const dmChannelId = await getOrCreateDmChannelId(userId);
+    if (!dmChannelId) return null;
+
+    const response = await fetch(
+      `https://discord.com/api/v10/channels/${dmChannelId}/messages?limit=5`,
+      {
+        headers: {
+          Authorization: `Bot ${botToken}`,
+        },
+      }
+    );
+    if (!response.ok) return null;
+
+    const messages = (await response.json()) as RawDiscordMessage[];
+    if (!Array.isArray(messages)) return null;
+
+    const reply = messages.find((m) => {
+      if (m.webhook_id || m.author?.bot) return false;
+      if (typeof m.content !== "string" || m.content.trim().length === 0) return false;
+      const msgTime = Date.parse(m.timestamp);
+      return !Number.isNaN(msgTime) && msgTime > afterTimestampMs;
+    });
     if (!reply || !reply.content) return null;
 
     return {

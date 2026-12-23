@@ -56,7 +56,7 @@ export async function notifyNtfyCallRing(
   const titleSuffix = ringCount && ringCount > 1 ? ` (${ringCount}회)` : "";
   return sendNtfyAlert({
     title: `📞 ${contactName}님! 부모님 전화${titleSuffix}`,
-    message: `부모님께서 [${contactName}]님께 전화를 걸고 계세요! 눌러서 바로 받으세요.`,
+    message: `부모님께서 [${contactName}]님께 전화를 걸고 계세요! 눌러서 받거나, 바쁘시면 디스코드에 답장해 주세요.`,
     priority: 5,
     tags: ["telephone_receiver", "bell"],
     click: callUrl,
@@ -67,8 +67,21 @@ export async function notifyNtfyCallRing(
   });
 }
 
-export async function notifyNtfySos(location: LocationInfo | null): Promise<boolean> {
+export async function notifyNtfySos(
+  location: LocationInfo | null,
+  emergencyCallUrl?: string,
+  ringCount?: number
+): Promise<boolean> {
+  const titleSuffix = ringCount && ringCount > 1 ? ` (${ringCount}회)` : "";
   const actions: NtfyAction[] = [];
+  if (emergencyCallUrl) {
+    actions.push({
+      action: "view",
+      label: "🚨 긴급 통화 바로 받기",
+      url: emergencyCallUrl,
+      clear: true,
+    });
+  }
   if (location) {
     actions.push(
       { action: "view", label: "카카오맵 열기", url: location.kakaoMapUrl },
@@ -76,13 +89,13 @@ export async function notifyNtfySos(location: LocationInfo | null): Promise<bool
     );
   }
   return sendNtfyAlert({
-    title: "🚨 긴급 SOS 호출!",
+    title: `🚨 긴급 SOS 단체 통화!${titleSuffix}`,
     message: location
-      ? `부모님께서 긴급 버튼을 누르셨습니다! 위치: ${location.address}`
-      : "부모님께서 긴급 버튼을 누르셨습니다! 즉시 연락해 주세요.",
+      ? `부모님 긴급 호출! 누구나 눌러서 바로 통화를 받으세요. 위치: ${location.address}`
+      : "부모님 긴급 호출! 3명 중 먼저 확인하신 분이 눌러서 바로 통화를 받으세요!",
     priority: 5,
-    tags: ["rotating_light", "sos"],
-    click: location?.kakaoMapUrl,
+    tags: ["rotating_light", "sos", "telephone_receiver"],
+    click: emergencyCallUrl ?? location?.kakaoMapUrl,
     actions: actions.length > 0 ? actions : undefined,
   });
 }
