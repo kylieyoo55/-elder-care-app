@@ -581,9 +581,19 @@ export function HomeScreen() {
 
     const room = createCallRoom(contact.id, { isGroup: true });
     setCallRoomUrl(room.parentUrl);
-    // 단체톡(#일반) + 가족 공용 ntfy 큰 알람소리(Priority 5) 동시 발송
+    const sendCallNtfy = (ring: number) => {
+      // 공용 토픽(eldercare-family-...) + 본인 개인 토픽(eldercare-bora-... 등) 동시 발송
+      notifyNtfyCallRing(contact.name, room.familyJoinUrl, ring).catch(() => {});
+      if (contact.ntfyTopic) {
+        notifyNtfyCallRing(contact.name, room.familyJoinUrl, ring, contact.ntfyTopic).catch(
+          () => {}
+        );
+      }
+    };
+
+    // 단체톡(#일반) + 가족 공용/개인 ntfy 큰 알람소리(Priority 5) 동시 발송
     notifyDiscordCallRequest(contact.name, room.familyJoinUrl, 1).catch(() => {});
-    notifyNtfyCallRing(contact.name, room.familyJoinUrl, 1).catch(() => {});
+    sendCallNtfy(1);
     logCaregiverEvent({
       title: `📞 ${contact.name}에게 무료 통화 요청`,
       detail: `VDO.Ninja 통화방 생성: ${room.roomId}`,
@@ -597,8 +607,8 @@ export function HomeScreen() {
         stopCallRinging();
         return;
       }
-      // ntfy 공용 토픽 큰 알람소리 5초마다 반복 + 디스코드 단체톡도 2회마다 재알림
-      notifyNtfyCallRing(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
+      // ntfy 큰 알람소리 5초마다 반복 + 디스코드 단체톡도 2회마다 재알림
+      sendCallNtfy(ringCount);
       if (!isNtfyConfigured || ringCount % 2 === 1) {
         notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
       }
@@ -694,9 +704,19 @@ export function HomeScreen() {
     if (callSessionIdRef.current !== sessionId) return;
     setSosLocationText(loc ? `📍 ${loc.address}` : "📍 위치 확인 불가 (긴급 통화 연결 중)");
 
+    const sendSosNtfyAll = (ring: number) => {
+      // 공용 토픽 + 3명 개인 토픽 모두로 긴급 알람 발송 (누구든 구독한 토픽으로 즉시 울림)
+      notifyNtfySos(loc, room.familyJoinUrl, ring).catch(() => {});
+      for (const member of FAMILY_CONTACTS) {
+        if (member.ntfyTopic) {
+          notifyNtfySos(loc, room.familyJoinUrl, ring, member.ntfyTopic).catch(() => {});
+        }
+      }
+    };
+
     await Promise.allSettled([
       notifyDiscordSos(loc, room.familyJoinUrl),
-      notifyNtfySos(loc, room.familyJoinUrl, 1),
+      Promise.resolve().then(() => sendSosNtfyAll(1)),
       logCaregiverEvent({
         title: "🚨 긴급 SOS 단체 통화 호출",
         detail: `부모님께서 긴급 버튼을 누르셨습니다. ${loc ? `위치: ${loc.address}` : "위치 확인 불가"} (통화방: ${room.roomId})`,
@@ -717,7 +737,7 @@ export function HomeScreen() {
         stopCallRinging();
         return;
       }
-      notifyNtfySos(loc, room.familyJoinUrl, ringCount).catch(() => {});
+      sendSosNtfyAll(ringCount);
     }, 5000);
   };
 

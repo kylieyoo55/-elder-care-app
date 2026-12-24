@@ -70,7 +70,8 @@ export async function notifyNtfyCallRing(
 export async function notifyNtfySos(
   location: LocationInfo | null,
   emergencyCallUrl?: string,
-  ringCount?: number
+  ringCount?: number,
+  topicOverride?: string
 ): Promise<boolean> {
   const titleSuffix = ringCount && ringCount > 1 ? ` (${ringCount}회)` : "";
   const actions: NtfyAction[] = [];
@@ -97,6 +98,7 @@ export async function notifyNtfySos(
     tags: ["rotating_light", "sos", "telephone_receiver"],
     click: emergencyCallUrl ?? location?.kakaoMapUrl,
     actions: actions.length > 0 ? actions : undefined,
+    topicOverride,
   });
 }
 
