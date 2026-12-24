@@ -1097,6 +1097,7 @@
         <div class="header-actions">
           <button id="openMedTopBtn" class="round-btn" type="button" title="엄마 인슐린 · 아빠 약 시간표">💊</button>
           <button id="openSchedTopBtn" class="round-btn" type="button" title="일정 관리">📅</button>
+          <button id="openSettingsTopBtn" class="round-btn" type="button" title="설정 · 벨소리 · 수면시간">⚙️</button>
           <button id="openProfileBtn" class="profile-chip" type="button" title="프로필 및 수면시간 설정">
             <img id="topUserImg" src="./avatars/yeseul.jpg" alt="" />
             <span id="topUserText">예슬</span>
@@ -2117,6 +2118,7 @@
       if (window.innerWidth < 860) openSheet("profileSheet");
     };
     $("openProfileBtn").addEventListener("click", openProfile);
+    $("openSettingsTopBtn").addEventListener("click", openProfile);
     $("openProfileChipBtn").addEventListener("click", openProfile);
     $("openMedTopBtn").addEventListener("click", () => openSheet("medSheet"));
     $("openMedChipBtn").addEventListener("click", () => openSheet("medSheet"));
