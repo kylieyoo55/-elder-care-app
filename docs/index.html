@@ -1220,9 +1220,9 @@
     let previewAudio = null;
 
     try {
-      ringAudioMom = new Audio("./audio/mom-calling.mp3");
+      ringAudioMom = new Audio("./audio/cute-ringtone.wav");
       ringAudioMom.preload = "auto";
-      ringAudioSos = new Audio("./audio/sos-calling.mp3");
+      ringAudioSos = new Audio("./audio/sos-ringtone.wav");
       ringAudioSos.preload = "auto";
     } catch {}
 
@@ -1251,15 +1251,24 @@
     window.addEventListener("keydown", unlockAudioOnce, { once: true });
 
     function speakFallbackRing(isSos) {
-      if (!("speechSynthesis" in window)) return;
+      // Cute Web Audio chiptune chime fallback if <audio> playback is blocked
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
       try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(
-          isSos ? "긴급 상황입니다! 부모님 전화를 빨리 받아주세요!" : "엄마다! 전화 받아라!"
-        );
-        u.lang = "ko-KR";
-        u.rate = 1.02;
-        window.speechSynthesis.speak(u);
+        const ctx = new AudioCtx();
+        const notes = isSos ? [1046.5, 783.99, 1046.5, 1318.5] : [659.25, 783.99, 1046.5, 1318.5];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.16 + 0.15);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.16);
+          osc.stop(ctx.currentTime + i * 0.16 + 0.16);
+        });
       } catch {}
     }
 
@@ -1644,13 +1653,13 @@
 
       const notifTitle = document.createElement("h4");
       notifTitle.className = "section-title";
-      notifTitle.textContent = "🔔 알림 & \"엄마다 전화받아라!\" 벨소리";
+      notifTitle.textContent = "🔔 알림 & 귀여운 게임 벨소리";
 
       const ringToggleRow = document.createElement("div");
       ringToggleRow.className = "toggle-row";
       const rLabel = document.createElement("span");
       rLabel.className = "toggle-label";
-      rLabel.textContent = "전화 올 때 음성 반복 재생";
+      rLabel.textContent = "전화 올 때 멜로디 반복 재생";
       const rSwLabel = document.createElement("label");
       rSwLabel.className = "switch";
       const rSwInput = document.createElement("input");
@@ -1660,7 +1669,7 @@
         voiceRingtoneEnabled = rSwInput.checked;
         localStorage.setItem(LS_RINGTONE_ON, voiceRingtoneEnabled ? "1" : "0");
         if (!voiceRingtoneEnabled) stopVoiceRingLoop(false);
-        showToast(voiceRingtoneEnabled ? "\"엄마다 전화받아라!\" 벨소리 ON" : "음성 벨소리 OFF");
+        showToast(voiceRingtoneEnabled ? "🎵 귀여운 벨소리 ON" : "벨소리 OFF");
       });
       const rSwSlider = document.createElement("span");
       rSwSlider.className = "slider";
@@ -1673,14 +1682,14 @@
       previewBtn.type = "button";
       previewBtn.className = "photo-change-btn";
       previewBtn.style.cssText = "flex:1;margin-top:0;";
-      previewBtn.textContent = "🔊 미리 듣기";
+      previewBtn.textContent = "🎵 미리 듣기";
       previewBtn.addEventListener("click", () => {
         try {
           if (previewAudio) {
             previewAudio.pause();
             previewAudio.currentTime = 0;
           }
-          previewAudio = new Audio("./audio/mom-calling.mp3");
+          previewAudio = new Audio("./audio/cute-ringtone.wav");
           previewAudio.play().catch(() => speakFallbackRing(false));
         } catch {
           speakFallbackRing(false);
@@ -1688,11 +1697,11 @@
       });
 
       const dlLink = document.createElement("a");
-      dlLink.href = "./audio/mom-calling.mp3";
-      dlLink.download = "엄마다_전화받아라.mp3";
+      dlLink.href = "./audio/cute-ringtone.wav";
+      dlLink.download = "귀여운_전화벨소리.wav";
       dlLink.className = "photo-change-btn";
       dlLink.style.cssText = "flex:1;margin-top:0;text-align:center;text-decoration:none;";
-      dlLink.textContent = "📥 벨소리 MP3";
+      dlLink.textContent = "📥 벨소리 받기";
       previewRow.append(previewBtn, dlLink);
 
       const pushBtn = document.createElement("button");
@@ -1707,7 +1716,7 @@
 
       const pushHint = document.createElement("p");
       pushHint.style.cssText = "font-size:12px;color:#6e6a85;margin:8px 0 0;line-height:1.45;";
-      pushHint.textContent = "※ 대화방을 열어두면 \"엄마다! 전화 받아라!\" 음성이 반복 재생돼요. 아이폰은 [홈 화면에 추가]한 뒤 위 버튼을 눌러주세요!";
+      pushHint.textContent = "※ 대화방을 열어두면 귀여운 8비트 멜로디가 반복 재생돼요. 아이폰은 [홈 화면에 추가]한 뒤 위 버튼을 눌러주세요!";
 
       notifSec.append(notifTitle, ringToggleRow, previewRow, pushBtn, pushHint);
       wrap.appendChild(notifSec);

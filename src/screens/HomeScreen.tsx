@@ -683,7 +683,7 @@ export function HomeScreen() {
         );
       }
       sendWebPushToFamily({
-        title: `📞 ${contact.name}님! 엄마다 전화 받아라!${ring > 1 ? ` (${ring}회)` : ""}`,
+        title: `📞 ${contact.name}님! 부모님 전화 왔어요${ring > 1 ? ` (${ring}회)` : ""}`,
         body: "눌러서 바로 전화를 받거나 가족방에서 바쁨 답장을 보내주세요.",
         url: room.familyJoinUrl,
         tag: "eldercare-call",
