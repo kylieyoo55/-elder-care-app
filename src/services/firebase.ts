@@ -13,8 +13,10 @@ import {
   Firestore,
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
   onSnapshot,
   serverTimestamp,
@@ -363,6 +365,49 @@ export function subscribeMedRoutinesFromFirebase(
     },
     () => {}
   );
+}
+
+export interface StoredPushSubscription {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  memberId?: string;
+}
+
+export async function fetchFamilyPushSubscriptions(): Promise<StoredPushSubscription[]> {
+  if (!db) return [];
+  await ensureSignedIn();
+  const snap = await getDocs(collection(db, "families", FAMILY_ROOM_ID, "pushSubs"));
+  const subs: StoredPushSubscription[] = [];
+  snap.forEach((d) => {
+    const data = d.data() as Record<string, unknown>;
+    const keys = data.keys as { p256dh?: string; auth?: string } | undefined;
+    if (typeof data.endpoint === "string" && keys?.p256dh && keys?.auth) {
+      subs.push({
+        endpoint: data.endpoint,
+        keys: { p256dh: keys.p256dh, auth: keys.auth },
+        ...(typeof data.memberId === "string" ? { memberId: data.memberId } : {}),
+      });
+    }
+  });
+  return subs;
+}
+
+export async function removeExpiredPushSubscriptions(endpoints: string[]): Promise<void> {
+  if (!db || endpoints.length === 0) return;
+  const expiredSet = new Set(endpoints);
+  await ensureSignedIn();
+  const snap = await getDocs(collection(db, "families", FAMILY_ROOM_ID, "pushSubs"));
+  const removals: Array<Promise<void>> = [];
+  snap.forEach((d) => {
+    const ep = d.data()?.endpoint;
+    if (typeof ep === "string" && expiredSet.has(ep)) {
+      removals.push(deleteDoc(d.ref));
+    }
+  });
+  await Promise.allSettled(removals);
 }
 
 export function subscribeFamilyMemberProfiles(

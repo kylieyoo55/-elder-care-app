@@ -1190,10 +1190,12 @@
     ];
 
     const FAMILY_ROOM_ID = "eldercare-family-k7m9p4x2";
+    const VAPID_PUBLIC_KEY = "BPCJU6OG7JkQ8H7PCi_I33z0hDP8uZDxoBJA34Me0j2RF2UZ0_bOW4uK-vNofbtvjanSIDDtFNEo7XLdjfAt_6g";
     const PIN_SALT = "eldercare-pin-v1:";
     const PIN_HASH = "a4a57cc6953804369e9c80dd9df12186485424a4ffd3d778c32d0677ae46eac7";
     const LS_UNLOCK = "eldercare_pin_ok_v1";
     const LS_USER_ID = "eldercare_member_id_v2";
+    const LS_RINGTONE_ON = "eldercare_voice_ringtone_on_v1";
 
     const app = initializeApp(FIREBASE_CONFIG);
     const db = getFirestore(app);
@@ -1206,6 +1208,185 @@
     let currentSchedules = [];
     let currentMedRoutines = [];
     let lastChatItems = [];
+    let swRegistration = null;
+    let pushSubscribed = false;
+    let voiceRingtoneEnabled = localStorage.getItem(LS_RINGTONE_ON) !== "0";
+    let ringLoopTimer = null;
+    let isRingingNow = false;
+    let currentRingIsSos = false;
+    let ringAudioMom = null;
+    let ringAudioSos = null;
+    let mutedThisCall = false;
+    let previewAudio = null;
+
+    try {
+      ringAudioMom = new Audio("./audio/mom-calling.mp3");
+      ringAudioMom.preload = "auto";
+      ringAudioSos = new Audio("./audio/sos-calling.mp3");
+      ringAudioSos.preload = "auto";
+    } catch {}
+
+    // Unlock audio on first user interaction so browser allows voice ringtone playback
+    function unlockAudioOnce() {
+      [ringAudioMom, ringAudioSos].forEach((a) => {
+        if (!a) return;
+        try {
+          a.muted = true;
+          const p = a.play();
+          if (p && p.then) {
+            p.then(() => {
+              a.pause();
+              a.currentTime = 0;
+              a.muted = false;
+            }).catch(() => {
+              a.muted = false;
+            });
+          } else {
+            a.muted = false;
+          }
+        } catch {}
+      });
+    }
+    window.addEventListener("pointerdown", unlockAudioOnce, { once: true });
+    window.addEventListener("keydown", unlockAudioOnce, { once: true });
+
+    function speakFallbackRing(isSos) {
+      if (!("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(
+          isSos ? "긴급 상황입니다! 부모님 전화를 빨리 받아주세요!" : "엄마다! 전화 받아라!"
+        );
+        u.lang = "ko-KR";
+        u.rate = 1.02;
+        window.speechSynthesis.speak(u);
+      } catch {}
+    }
+
+    function playOneRingCycle() {
+      if (!isRingingNow || !voiceRingtoneEnabled || mutedThisCall) return;
+      const audio = currentRingIsSos ? ringAudioSos : ringAudioMom;
+      if (audio) {
+        try {
+          audio.currentTime = 0;
+          const p = audio.play();
+          if (p && p.catch) {
+            p.catch(() => speakFallbackRing(currentRingIsSos));
+          }
+        } catch {
+          speakFallbackRing(currentRingIsSos);
+        }
+      } else {
+        speakFallbackRing(currentRingIsSos);
+      }
+    }
+
+    function startVoiceRingLoop(isSos) {
+      if (isRingingNow && currentRingIsSos === isSos) return;
+      stopVoiceRingLoop(false);
+      isRingingNow = true;
+      currentRingIsSos = Boolean(isSos);
+      if (!mutedThisCall && voiceRingtoneEnabled) {
+        playOneRingCycle();
+        ringLoopTimer = setInterval(playOneRingCycle, 4200);
+      }
+    }
+
+    function stopVoiceRingLoop(resetMute = true) {
+      isRingingNow = false;
+      if (ringLoopTimer) {
+        clearInterval(ringLoopTimer);
+        ringLoopTimer = null;
+      }
+      if (resetMute) mutedThisCall = false;
+      [ringAudioMom, ringAudioSos].forEach((a) => {
+        if (!a) return;
+        try {
+          a.pause();
+          a.currentTime = 0;
+        } catch {}
+      });
+      if ("speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const rawData = atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+      }
+      return outputArray;
+    }
+
+    async function hashEndpoint(endpoint) {
+      const buf = new TextEncoder().encode(endpoint);
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(digest)).slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function initServiceWorkerAndPush() {
+      if (!("serviceWorker" in navigator)) return;
+      try {
+        swRegistration = await navigator.serviceWorker.register("./sw.js");
+        if (swRegistration.pushManager) {
+          const existing = await swRegistration.pushManager.getSubscription();
+          pushSubscribed = Boolean(existing);
+          mountProfilePanels();
+        }
+      } catch {}
+    }
+
+    async function enableWebPushOnThisDevice() {
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      if (isIOS && !isStandalone) {
+        showToast("아이폰은 하단 공유(□↑) → 홈 화면에 추가 후 켜주세요!");
+        return;
+      }
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+        showToast("이 브라우저는 웹 푸시를 지원하지 않아요.");
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          showToast("알림 권한이 거부되었어요. 브라우저 설정에서 허용해 주세요.");
+          return;
+        }
+        const reg = swRegistration || (await navigator.serviceWorker.register("./sw.js"));
+        swRegistration = reg;
+        await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+        const json = sub.toJSON();
+        const docId = await hashEndpoint(json.endpoint);
+        await setDoc(
+          doc(db, "families", FAMILY_ROOM_ID, "pushSubs", docId),
+          {
+            endpoint: json.endpoint,
+            keys: json.keys,
+            memberId: currentMemberId,
+            memberName: currentMemberName(),
+            updatedAtMs: Date.now(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+        pushSubscribed = true;
+        mountProfilePanels();
+        showToast("🔔 이 폰 푸시 알림이 켜졌어요! (ntfy 없이 작동)");
+      } catch (err) {
+        showToast("푸시 알림 등록 실패. 다시 시도해 주세요.");
+      }
+    }
+
+    initServiceWorkerAndPush();
 
     const $ = (id) => document.getElementById(id);
 
@@ -1456,6 +1637,80 @@
 
       sec.append(secTitle, toggleRow, tzLabel, tzSelect, timeRow, hint, saveBtn);
       wrap.appendChild(sec);
+
+      // Voice Ringtone & Web Push (no ntfy needed) section
+      const notifSec = document.createElement("div");
+      notifSec.className = "setting-section";
+
+      const notifTitle = document.createElement("h4");
+      notifTitle.className = "section-title";
+      notifTitle.textContent = "🔔 알림 & \"엄마다 전화받아라!\" 벨소리";
+
+      const ringToggleRow = document.createElement("div");
+      ringToggleRow.className = "toggle-row";
+      const rLabel = document.createElement("span");
+      rLabel.className = "toggle-label";
+      rLabel.textContent = "전화 올 때 음성 반복 재생";
+      const rSwLabel = document.createElement("label");
+      rSwLabel.className = "switch";
+      const rSwInput = document.createElement("input");
+      rSwInput.type = "checkbox";
+      rSwInput.checked = voiceRingtoneEnabled;
+      rSwInput.addEventListener("change", () => {
+        voiceRingtoneEnabled = rSwInput.checked;
+        localStorage.setItem(LS_RINGTONE_ON, voiceRingtoneEnabled ? "1" : "0");
+        if (!voiceRingtoneEnabled) stopVoiceRingLoop(false);
+        showToast(voiceRingtoneEnabled ? "\"엄마다 전화받아라!\" 벨소리 ON" : "음성 벨소리 OFF");
+      });
+      const rSwSlider = document.createElement("span");
+      rSwSlider.className = "slider";
+      rSwLabel.append(rSwInput, rSwSlider);
+      ringToggleRow.append(rLabel, rSwLabel);
+
+      const previewRow = document.createElement("div");
+      previewRow.style.cssText = "display:flex;gap:8px;margin-top:8px;";
+      const previewBtn = document.createElement("button");
+      previewBtn.type = "button";
+      previewBtn.className = "photo-change-btn";
+      previewBtn.style.cssText = "flex:1;margin-top:0;";
+      previewBtn.textContent = "🔊 미리 듣기";
+      previewBtn.addEventListener("click", () => {
+        try {
+          if (previewAudio) {
+            previewAudio.pause();
+            previewAudio.currentTime = 0;
+          }
+          previewAudio = new Audio("./audio/mom-calling.mp3");
+          previewAudio.play().catch(() => speakFallbackRing(false));
+        } catch {
+          speakFallbackRing(false);
+        }
+      });
+
+      const dlLink = document.createElement("a");
+      dlLink.href = "./audio/mom-calling.mp3";
+      dlLink.download = "엄마다_전화받아라.mp3";
+      dlLink.className = "photo-change-btn";
+      dlLink.style.cssText = "flex:1;margin-top:0;text-align:center;text-decoration:none;";
+      dlLink.textContent = "📥 벨소리 MP3";
+      previewRow.append(previewBtn, dlLink);
+
+      const pushBtn = document.createElement("button");
+      pushBtn.type = "button";
+      pushBtn.className = "primary-full";
+      pushBtn.style.marginTop = "12px";
+      pushBtn.style.background = pushSubscribed ? "#10b981" : "#7360f2";
+      pushBtn.textContent = pushSubscribed
+        ? "✅ 이 폰 웹 푸시 알림 켜짐 (ntfy 없이)"
+        : "🔔 이 폰 푸시 알림 켜기 (ntfy 없이)";
+      pushBtn.addEventListener("click", enableWebPushOnThisDevice);
+
+      const pushHint = document.createElement("p");
+      pushHint.style.cssText = "font-size:12px;color:#6e6a85;margin:8px 0 0;line-height:1.45;";
+      pushHint.textContent = "※ 대화방을 열어두면 \"엄마다! 전화 받아라!\" 음성이 반복 재생돼요. 아이폰은 [홈 화면에 추가]한 뒤 위 버튼을 눌러주세요!";
+
+      notifSec.append(notifTitle, ringToggleRow, previewRow, pushBtn, pushHint);
+      wrap.appendChild(notifSec);
       return wrap;
     }
 
@@ -1610,19 +1865,33 @@
     function renderLiveCallStrip(data) {
       const strip = $("liveCallStrip");
       if (!data || !data.active) {
+        stopVoiceRingLoop(true);
         strip.classList.add("hidden");
         strip.innerHTML = "";
         return;
       }
       const isSos = Boolean(data.isEmergency);
+      startVoiceRingLoop(isSos);
       strip.className = isSos ? "live-strip sos" : "live-strip";
       strip.innerHTML = "";
 
       const top = document.createElement("div");
       top.className = "live-strip-top";
-      top.textContent = isSos
+      top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+      const topLabel = document.createElement("span");
+      topLabel.textContent = isSos
         ? "🚨 긴급 SOS 단체 통화 울리는 중!"
         : `📞 부모님이 ${data.contactName || "가족"}님께 전화 중!`;
+      const muteBtn = document.createElement("button");
+      muteBtn.type = "button";
+      muteBtn.style.cssText = "border:none;border-radius:999px;padding:4px 10px;font-size:12px;font-family:var(--font-title);background:rgba(255,255,255,0.22);color:#fff;cursor:pointer;";
+      muteBtn.textContent = mutedThisCall ? "🔇 음소거됨" : "🔇 벨 끄기";
+      muteBtn.addEventListener("click", () => {
+        mutedThisCall = true;
+        stopVoiceRingLoop(false);
+        muteBtn.textContent = "🔇 음소거됨";
+      });
+      top.append(topLabel, muteBtn);
 
       const btns = document.createElement("div");
       btns.className = "live-strip-btns";
@@ -1633,6 +1902,10 @@
         a.target = "_blank";
         a.rel = "noopener";
         a.textContent = isSos ? "🚨 긴급 통화 받기" : "📞 바로 받기";
+        a.addEventListener("click", () => {
+          mutedThisCall = true;
+          stopVoiceRingLoop(false);
+        });
         btns.appendChild(a);
       }
       if (isSos && data.kakaoMapUrl) {
@@ -1648,7 +1921,11 @@
         busy.className = "strip-btn dark";
         busy.type = "button";
         busy.textContent = "💼 일하는 중 (끊기)";
-        busy.addEventListener("click", () => openSheet("busySheet"));
+        busy.addEventListener("click", () => {
+          mutedThisCall = true;
+          stopVoiceRingLoop(false);
+          openSheet("busySheet");
+        });
         btns.appendChild(busy);
       }
       strip.append(top, btns);

@@ -44,6 +44,7 @@ import {
   transcribeWithElevenLabs,
 } from "../services/elevenlabs";
 import {
+  CAREGIVER_WEB_URL,
   clearActiveFamilyCall,
   isFirebaseConfigured,
   logCaregiverEvent,
@@ -55,6 +56,7 @@ import {
   subscribeFamilyLatestMessage,
   subscribeFamilyMemberProfiles,
 } from "../services/firebase";
+import { sendWebPushToFamily } from "../services/webPush";
 import { AlbumPhoto, FALLBACK_ALBUM_PHOTOS, loadLocalAlbumPhotos } from "../services/localAlbum";
 import { getCurrentLocationInfo } from "../services/location";
 import {
@@ -673,13 +675,21 @@ export function HomeScreen() {
     const room = createCallRoom(contact.id, { isGroup: true });
     setCallRoomUrl(room.parentUrl);
     const sendCallNtfy = (ring: number) => {
-      // 공용 토픽(eldercare-family-...) + 본인 개인 토픽(eldercare-bora-... 등) 동시 발송
+      // 공용 토픽 + 개인 토픽 ntfy + 웹 푸시(ntfy 없이 대화방 알림) 동시 발송
       notifyNtfyCallRing(contact.name, room.familyJoinUrl, ring).catch(() => {});
       if (contact.ntfyTopic) {
         notifyNtfyCallRing(contact.name, room.familyJoinUrl, ring, contact.ntfyTopic).catch(
           () => {}
         );
       }
+      sendWebPushToFamily({
+        title: `📞 ${contact.name}님! 엄마다 전화 받아라!${ring > 1 ? ` (${ring}회)` : ""}`,
+        body: "눌러서 바로 전화를 받거나 가족방에서 바쁨 답장을 보내주세요.",
+        url: room.familyJoinUrl,
+        tag: "eldercare-call",
+        urgent: true,
+        isCall: true,
+      }).catch(() => {});
     };
 
     // 가족 전용 웹페이지(Firestore) + 단체톡(#일반) + ntfy 큰 알람소리(Priority 5) 동시 발송
@@ -839,6 +849,13 @@ export function HomeScreen() {
           destination: dest,
           location: loc,
         }),
+        sendWebPushToFamily({
+          title: `🚕 택시 호출 요청 (${dest})`,
+          body: loc ? `위치: ${loc.address}` : "가족방에서 차량번호를 보내주세요.",
+          url: CAREGIVER_WEB_URL,
+          tag: "eldercare-taxi",
+          urgent: false,
+        }),
         notifyDiscordTaxiRequest(dest, loc),
         notifyNtfyTaxiRequest(dest, loc),
         ...FAMILY_CONTACTS.filter((m) => m.ntfyTopic).map((m) =>
@@ -894,13 +911,23 @@ export function HomeScreen() {
     setSosLocationText(loc ? `📍 ${loc.address}` : "📍 위치 확인 불가 (긴급 통화 연결 중)");
 
     const sendSosNtfyAll = (ring: number) => {
-      // 공용 토픽 + 3명 개인 토픽 모두로 긴급 알람 발송 (누구든 구독한 토픽으로 즉시 울림)
+      // 공용 토픽 + 3명 개인 토픽 + 웹 푸시 모두로 긴급 알람 발송
       notifyNtfySos(loc, room.familyJoinUrl, ring).catch(() => {});
       for (const member of FAMILY_CONTACTS) {
         if (member.ntfyTopic) {
           notifyNtfySos(loc, room.familyJoinUrl, ring, member.ntfyTopic).catch(() => {});
         }
       }
+      sendWebPushToFamily({
+        title: `🚨 긴급 SOS 단체 통화!${ring > 1 ? ` (${ring}회)` : ""}`,
+        body: loc
+          ? `위치: ${loc.address} — 눌러서 바로 통화를 받아주세요!`
+          : "3명 중 먼저 확인하신 분이 눌러서 바로 통화를 받아주세요!",
+        url: room.familyJoinUrl,
+        tag: "eldercare-sos",
+        urgent: true,
+        isCall: true,
+      }).catch(() => {});
     };
 
     await Promise.allSettled([
@@ -1053,6 +1080,13 @@ export function HomeScreen() {
             role: "parent",
             kind: "message",
             text,
+          }),
+          sendWebPushToFamily({
+            title: "💬 부모님 음성 메시지",
+            body: text,
+            url: CAREGIVER_WEB_URL,
+            tag: "eldercare-msg",
+            urgent: false,
           }),
           notifyNtfyVoiceMessage(text),
           ...FAMILY_CONTACTS.filter((m) => m.ntfyTopic).map((m) =>

@@ -7,8 +7,8 @@ import {
   sendDiscordAlert,
 } from "../services/discord";
 import {
+  activeVoiceProviderLabel,
   AudioMode,
-  isElevenLabsConfigured,
   loadAudioMode,
   saveAudioMode,
   speakWithElevenLabs,
@@ -92,7 +92,7 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
   const handleTestVoice = async () => {
     setTestingVoice(true);
     try {
-      await speakWithElevenLabs("안녕하세요. 일레븐랩스 음성이 정상적으로 연결되었습니다.");
+      await speakWithElevenLabs("안녕하세요. 음성 안내가 정상적으로 연결되었습니다.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "음성 테스트에 실패했습니다.";
       Alert.alert("음성 테스트", message);
@@ -209,7 +209,7 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
           Firebase: {isFirebaseConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
         </Text>
         <Text style={styles.statusRow}>
-          ElevenLabs API: {isElevenLabsConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
+          음성 엔진: {activeVoiceProviderLabel}
         </Text>
         <Text style={styles.statusRow}>
           Discord 가족방 알림: {isDiscordConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
@@ -239,7 +239,7 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
         disabled={testingVoice}
       >
         <Text style={styles.testBtnText}>
-          {testingVoice ? "음성 재생 중..." : "ElevenLabs 음성 테스트"}
+          {testingVoice ? "음성 재생 중..." : "음성 안내 테스트"}
         </Text>
       </TouchableOpacity>
 
