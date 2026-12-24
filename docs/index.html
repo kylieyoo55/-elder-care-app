@@ -1348,6 +1348,7 @@
 
     const app = initializeApp(FIREBASE_CONFIG);
     const db = getFirestore(app);
+    const $ = (id) => document.getElementById(id);
 
     let currentMemberId = localStorage.getItem(LS_USER_ID) || "yeseul";
     if (!MEMBERS.some((m) => m.id === currentMemberId)) currentMemberId = "yeseul";
@@ -1647,8 +1648,6 @@
     }
 
     initServiceWorkerAndPush();
-
-    const $ = (id) => document.getElementById(id);
 
     function getMember(idOrName) {
       const base =
