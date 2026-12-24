@@ -411,7 +411,7 @@
     /* ChatFlow Message Bubbles */
     .msg-row {
       display: flex;
-      align-items: flex-end;
+      align-items: flex-start;
       gap: 9px;
       width: 100%;
     }
@@ -1084,24 +1084,20 @@
   <div class="workspace">
     <section class="chat-panel">
       <header class="header">
-        <div class="header-left">
+        <div id="openProfileLeft" class="header-left" style="cursor:pointer;" title="내 프로필 · 설정 열기">
           <div class="header-avatar-wrap">
-            <img src="./icon.jpg" alt="부모님" class="header-avatar" />
+            <img id="topUserImg" src="./avatars/yeseul.jpg" alt="내 프로필" class="header-avatar" />
             <span id="liveDot" class="header-online-dot"></span>
           </div>
           <div style="min-width:0;">
-            <div class="brand-title">우리가족 안부방 (4)</div>
+            <div class="brand-title"><span id="topUserText">예슬</span> · 우리가족 안부방</div>
             <div id="liveLabel" class="brand-status">부모님 폰 연결됨</div>
           </div>
         </div>
         <div class="header-actions">
           <button id="openMedTopBtn" class="round-btn" type="button" title="엄마 인슐린 · 아빠 약 시간표">💊</button>
           <button id="openSchedTopBtn" class="round-btn" type="button" title="일정 관리">📅</button>
-          <button id="openProfileBtn" class="profile-chip" type="button" title="설정 · 프로필 사진 · 수면시간">
-            <img id="topUserImg" src="./avatars/yeseul.jpg" alt="" />
-            <span id="topUserText">예슬</span>
-            <span style="font-size:14px;margin-left:2px;">⚙️</span>
-          </button>
+          <button id="openProfileBtn" class="round-btn" type="button" title="설정 · 프로필 · 벨소리">⚙️</button>
         </div>
       </header>
 
@@ -1410,7 +1406,9 @@
       const overlay = $("inAppCallOverlay");
       overlay.className = isSos ? "inapp-call-overlay sos connected" : "inapp-call-overlay connected";
       $("inAppCallTitle").textContent = title || "부모님";
-      $("inAppCallEmoji").textContent = isSos ? "🚨" : "👵";
+      $("inAppCallEmoji").innerHTML = isSos
+        ? "🚨"
+        : '<img src="./avatars/parents.jpg" alt="부모님" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />';
       $("inAppCallSub").textContent = "통화가 연결되었습니다 · 편하게 말씀하세요";
       $("inAppCallBadge").textContent = isSos ? "🚨 긴급 통화 중 · 00:00" : "🟢 통화 중 · 00:00";
 
@@ -2118,6 +2116,7 @@
       if (window.innerWidth < 860) openSheet("profileSheet");
     };
     $("openProfileBtn").addEventListener("click", openProfile);
+    $("openProfileLeft").addEventListener("click", openProfile);
     $("openProfileChipBtn").addEventListener("click", openProfile);
     $("openMedTopBtn").addEventListener("click", () => openSheet("medSheet"));
     $("openMedChipBtn").addEventListener("click", () => openSheet("medSheet"));
@@ -2661,10 +2660,11 @@
 
     function createAvatarNode(m, isParent) {
       if (isParent) {
-        const div = document.createElement("div");
-        div.className = "msg-avatar-emoji";
-        div.textContent = "👵";
-        return div;
+        const img = document.createElement("img");
+        img.className = "msg-avatar";
+        img.src = "./avatars/parents.jpg";
+        img.alt = "부모님";
+        return img;
       }
       const member = MEMBERS.find((x) => x.id === m.senderId || x.name === m.sender);
       if (member) {
