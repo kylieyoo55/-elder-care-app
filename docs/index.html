@@ -1983,12 +1983,11 @@
       if (window.innerWidth >= 860) {
         desktop.innerHTML = "";
         desktop.appendChild(buildProfileContent());
-        mobile.innerHTML = "";
       } else {
-        mobile.innerHTML = "";
-        mobile.appendChild(buildProfileContent());
         desktop.innerHTML = "";
       }
+      mobile.innerHTML = "";
+      mobile.appendChild(buildProfileContent());
     }
 
     window.addEventListener("resize", mountProfilePanels);
@@ -2113,7 +2112,7 @@
     const openProfile = () => {
       editingProfileId = currentMemberId;
       mountProfilePanels();
-      if (window.innerWidth < 860) openSheet("profileSheet");
+      openSheet("profileSheet");
     };
     $("openProfileBtn").addEventListener("click", openProfile);
     $("openProfileLeft").addEventListener("click", openProfile);
@@ -2730,7 +2729,7 @@
 
           const timeEl = document.createElement("span");
           timeEl.className = "bubble-time";
-          timeEl.textContent = `${formatKoTime(m.createdAtMs)}${isMine ? " ✓✓" : ""}`;
+          timeEl.textContent = formatKoTime(m.createdAtMs);
           bubble.appendChild(timeEl);
 
           col.appendChild(bubble);
