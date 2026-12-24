@@ -21,7 +21,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 import { FirebaseStorage, getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
-import { CalendarEvent, MemberProfileOverride } from "../types";
+import { CalendarEvent, MedRoutine, MemberProfileOverride } from "../types";
 import { LocationInfo } from "./location";
 
 const firebaseConfig = {
@@ -321,6 +321,44 @@ export function subscribeSchedulesFromFirebase(
       const data = snapshot.data();
       if (Array.isArray(data?.items)) {
         onItems(data.items as CalendarEvent[]);
+      }
+    },
+    () => {}
+  );
+}
+
+export async function syncMedRoutinesToFirebase(items: MedRoutine[]): Promise<boolean> {
+  if (!db) return false;
+  await ensureSignedIn();
+  await setDoc(
+    doc(db, "families", FAMILY_ROOM_ID, "medications", "routines"),
+    { items, updatedAtMs: Date.now(), updatedAt: serverTimestamp() },
+    { merge: true }
+  );
+  return true;
+}
+
+export async function fetchMedRoutinesFromFirebase(): Promise<MedRoutine[] | null> {
+  if (!db) return null;
+  await ensureSignedIn();
+  const snapshot = await getDoc(doc(db, "families", FAMILY_ROOM_ID, "medications", "routines"));
+  if (!snapshot.exists()) return null;
+  const data = snapshot.data();
+  return Array.isArray(data?.items) ? (data.items as MedRoutine[]) : null;
+}
+
+export function subscribeMedRoutinesFromFirebase(
+  onItems: (items: MedRoutine[]) => void
+): () => void {
+  if (!db) return () => {};
+  const medRef = doc(db, "families", FAMILY_ROOM_ID, "medications", "routines");
+  return onSnapshot(
+    medRef,
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      const data = snapshot.data();
+      if (Array.isArray(data?.items)) {
+        onItems(data.items as MedRoutine[]);
       }
     },
     () => {}

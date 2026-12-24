@@ -970,6 +970,7 @@
           </div>
         </div>
         <div class="header-actions">
+          <button id="openMedTopBtn" class="round-btn" type="button" title="엄마 인슐린 · 아빠 약 시간표">💊</button>
           <button id="openSchedTopBtn" class="round-btn" type="button" title="일정 관리">📅</button>
           <button id="openProfileBtn" class="profile-chip" type="button" title="프로필 및 수면시간 설정">
             <img id="topUserImg" src="./avatars/yeseul.jpg" alt="" />
@@ -999,6 +1000,7 @@
         <div class="quick-chips">
           <button class="quick-chip" id="openBusyBtn" type="button">💼 일하는 중 (전화 끊기)</button>
           <button class="quick-chip amber" id="openTaxiBtn" type="button">🚕 택시 차량번호</button>
+          <button class="quick-chip purple" id="openMedChipBtn" type="button">💊 약·인슐린 시간표</button>
           <button class="quick-chip purple" id="openAlertBtn" type="button">⏰ 큰 알림 보내기</button>
           <button class="quick-chip purple mobile-only" id="openProfileChipBtn" type="button">👤 프로필·수면설정</button>
         </div>
@@ -1096,6 +1098,43 @@
     </div>
   </div>
 
+  <!-- 5. 엄마 인슐린 · 아빠 약 시간표 시트 (달력 일정과 분리) -->
+  <div id="medSheet" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">💊 엄마 인슐린 · 아빠 약 시간표</h2>
+        <button class="sheet-close" data-close="medSheet" type="button">닫기</button>
+      </div>
+      <p class="sheet-note">달력 일정과 따로 매일 반복되는 약·인슐린 시간표입니다. 추가하시면 부모님 폰과 실시간 연동되고 정해진 시간에 자동으로 큰 알림이 울려요!</p>
+      <div id="medList"></div>
+      <hr style="border:none;border-top:1.5px solid #ebe8f5;margin:14px 0;" />
+      <h3 style="margin:0 0 6px;font-family:var(--font-title);font-size:17px;font-weight:400;color:#7360f2;">새 약 · 인슐린 추가</h3>
+      <div style="display:flex;gap:8px;">
+        <div style="flex:1;">
+          <label class="field-label">대상</label>
+          <select id="medPersonInput" class="field-select">
+            <option value="mom">엄마</option>
+            <option value="dad">아빠</option>
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label class="field-label">구분</label>
+          <select id="medKindInput" class="field-select">
+            <option value="insulin">💉 인슐린</option>
+            <option value="medicine">💊 약</option>
+          </select>
+        </div>
+      </div>
+      <label class="field-label">무슨 인슐린 / 약인지 (자세한 이름)</label>
+      <input id="medNameInput" class="field-input" type="text" placeholder="예: 노보래피드 속효성 인슐린, 아침 혈압약" />
+      <label class="field-label">용량 / 복용법 메모</label>
+      <input id="medDosageInput" class="field-input" type="text" placeholder="예: 10단위 식전, 식후 1알" />
+      <label class="field-label">매일 복용/투여 시간</label>
+      <input id="medTimeInput" class="field-input" type="time" value="08:00" />
+      <button id="addMedBtn" class="primary-full" type="button">💊 약 시간표에 추가하기</button>
+    </div>
+  </div>
+
   <!-- 4. 큰 글씨 원격 알림 시트 -->
   <div id="alertSheet" class="sheet-backdrop hidden">
     <div class="sheet">
@@ -1165,6 +1204,7 @@
     let remoteProfiles = {};
     let pinBuffer = "";
     let currentSchedules = [];
+    let currentMedRoutines = [];
     let lastChatItems = [];
 
     const $ = (id) => document.getElementById(id);
@@ -1218,10 +1258,10 @@
     }
 
     function formatHourKo(h) {
-      if (h === 0) return "밤 12시 (00:00)";
-      if (h < 12) return `오전 ${h}시 (${String(h).padStart(2, "0")}:00)`;
-      if (h === 12) return "낮 12시 (12:00)";
-      return `오후 ${h - 12}시 (${String(h).padStart(2, "0")}:00)`;
+      if (h === 0) return "밤 12시";
+      if (h < 12) return `오전 ${h}시`;
+      if (h === 12) return "낮 12시";
+      return `오후 ${h - 12}시`;
     }
 
     function formatLocalTimeNow(timeZone) {
@@ -1559,6 +1599,8 @@
     };
     $("openProfileBtn").addEventListener("click", openProfile);
     $("openProfileChipBtn").addEventListener("click", openProfile);
+    $("openMedTopBtn").addEventListener("click", () => openSheet("medSheet"));
+    $("openMedChipBtn").addEventListener("click", () => openSheet("medSheet"));
     $("openSchedTopBtn").addEventListener("click", () => openSheet("schedSheet"));
     $("openBusyBtn").addEventListener("click", () => openSheet("busySheet"));
     $("openTaxiBtn").addEventListener("click", () => openSheet("taxiSheet"));
@@ -1844,6 +1886,117 @@
       await saveSchedules([...currentSchedules, nextItem]);
     });
 
+    function formatShortTime24(time) {
+      if (!time) return "08:00";
+      const [hh, mm] = String(time).split(":").map(Number);
+      if (Number.isNaN(hh) || Number.isNaN(mm)) return time;
+      return `${hh >= 12 ? "오후" : "오전"} ${hh % 12 || 12}:${String(mm).padStart(2, "0")}`;
+    }
+
+    function renderMedRoutines() {
+      const list = $("medList");
+      const sorted = [...currentMedRoutines].sort((a, b) =>
+        String(a.time || "").localeCompare(String(b.time || ""))
+      );
+      if (sorted.length === 0) {
+        list.innerHTML = '<p style="font-size:14px;color:#6e6a85;text-align:center;">등록된 약 · 인슐린 시간이 없어요.</p>';
+        return;
+      }
+      list.innerHTML = "";
+      const today = todayKeyLocal();
+      for (const item of sorted) {
+        const done = item.lastTakenDate === today;
+        const row = document.createElement("div");
+        row.className = done ? "sched-item done" : "sched-item";
+
+        const info = document.createElement("div");
+        const meta = document.createElement("div");
+        meta.className = "sched-meta";
+        const who = item.person === "dad" ? "아빠" : "엄마";
+        const emoji = item.kind === "insulin" ? "💉" : "💊";
+        meta.textContent = `${emoji} ${who} · 매일 ${formatShortTime24(item.time)}${done ? " · 오늘 완료 ✅" : " · 대기 중"}`;
+
+        const title = document.createElement("div");
+        title.className = "sched-title";
+        title.textContent = item.name || "약";
+
+        info.append(meta, title);
+        if (item.dosage) {
+          const dose = document.createElement("div");
+          dose.style.cssText = "font-size:12.5px;color:#6e6a85;margin-top:2px;";
+          dose.textContent = item.dosage;
+          info.appendChild(dose);
+        }
+
+        const acts = document.createElement("div");
+        acts.className = "sched-actions";
+        const toggleBtn = document.createElement("button");
+        toggleBtn.className = "sched-btn ok";
+        toggleBtn.textContent = done ? "되돌림" : "완료";
+        toggleBtn.addEventListener("click", () =>
+          saveMedRoutines(
+            currentMedRoutines.map((r) =>
+              r.id === item.id
+                ? { ...r, lastTakenDate: done ? null : today, lastTakenAtMs: done ? null : Date.now() }
+                : r
+            )
+          )
+        );
+        const delBtn = document.createElement("button");
+        delBtn.className = "sched-btn del";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", () =>
+          saveMedRoutines(currentMedRoutines.filter((r) => r.id !== item.id))
+        );
+        acts.append(toggleBtn, delBtn);
+
+        row.append(info, acts);
+        list.appendChild(row);
+      }
+    }
+
+    async function saveMedRoutines(items) {
+      try {
+        await setDoc(
+          doc(db, "families", FAMILY_ROOM_ID, "medications", "routines"),
+          { items, updatedAtMs: Date.now(), updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        showToast("부모님 약 시간표에 반영했어요!");
+      } catch {
+        showToast("저장 실패");
+      }
+    }
+
+    $("medPersonInput").addEventListener("change", () => {
+      $("medKindInput").value = $("medPersonInput").value === "dad" ? "medicine" : "insulin";
+    });
+
+    $("addMedBtn").addEventListener("click", async () => {
+      const person = $("medPersonInput").value;
+      const kind = $("medKindInput").value;
+      const name = $("medNameInput").value.trim();
+      const dosage = $("medDosageInput").value.trim();
+      const time = $("medTimeInput").value || "08:00";
+      if (!name) {
+        showToast("무슨 인슐린/약인지 이름을 입력해 주세요");
+        return;
+      }
+      const nextItem = {
+        id: `med-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        person,
+        kind,
+        name,
+        dosage,
+        time,
+        lastTakenDate: null,
+        lastTakenAtMs: null,
+      };
+      $("medNameInput").value = "";
+      $("medDosageInput").value = "";
+      await saveMedRoutines([...currentMedRoutines, nextItem]);
+    });
+
     function buildEventCard(m) {
       const kind = m.kind || "message";
       const card = document.createElement("div");
@@ -2103,6 +2256,17 @@
           markConnected();
           currentSchedules = snap.exists() && Array.isArray(snap.data().items) ? snap.data().items : [];
           renderSchedules();
+        },
+        markPermissionError
+      );
+
+      // 5. Daily Mom Insulin / Dad Medicine Routines
+      onSnapshot(
+        doc(db, "families", FAMILY_ROOM_ID, "medications", "routines"),
+        (snap) => {
+          markConnected();
+          currentMedRoutines = snap.exists() && Array.isArray(snap.data().items) ? snap.data().items : [];
+          renderMedRoutines();
         },
         markPermissionError
       );

@@ -40,3 +40,22 @@ export interface MemberProfileOverride {
   sleepStartHour?: number;
   sleepEndHour?: number;
 }
+
+export type MedPerson = "mom" | "dad";
+
+export interface MedRoutine {
+  id: string;
+  /** "mom" = 엄마, "dad" = 아빠 */
+  person: MedPerson;
+  /** "insulin" = 인슐린, "medicine" = 약 */
+  kind: "insulin" | "medicine";
+  /** Detailed medication name (e.g., "노보래피드 속효성 인슐린", "아침 혈압약 · 당뇨약") */
+  name: string;
+  /** Optional dosage / instructions (e.g., "10단위 식전", "식후 1알") */
+  dosage: string;
+  /** Daily time in 24h HH:MM format (e.g., "08:00") */
+  time: string;
+  /** YYYY-MM-DD when most recently marked done */
+  lastTakenDate?: string | null;
+  lastTakenAtMs?: number | null;
+}

@@ -7,6 +7,12 @@ import {
   subscribeSchedulesFromFirebase,
   syncSchedulesToFirebase,
 } from "./firebase";
+import {
+  deleteEventFromGoogleCalendar,
+  fetchGoogleCalendarEvents,
+  isGoogleCalendarConfigured,
+  pushEventToGoogleCalendar,
+} from "./googleCalendar";
 
 const STORAGE_KEY = "@elder_care_events_v2";
 const DAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
@@ -213,6 +219,24 @@ export function useEvents() {
           // offline: keep local data
         }
       }
+      if (isGoogleCalendarConfigured) {
+        try {
+          const gEvents = await fetchGoogleCalendarEvents();
+          if (gEvents.length > 0 && !cancelled) {
+            const seen = new Set(eventsRef.current.map((e) => `${e.date}|${e.time ?? ""}|${e.title}`));
+            const additions = gEvents.filter((g) => !seen.has(`${g.date}|${g.time ?? ""}|${g.title}`));
+            if (additions.length > 0) {
+              const merged = sortEvents([...eventsRef.current, ...additions]);
+              eventsRef.current = merged;
+              setEvents(merged);
+              AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged)).catch(() => {});
+              if (isFirebaseConfigured) syncSchedulesToFirebase(merged).catch(() => {});
+            }
+          }
+        } catch {
+          // ignore Google Calendar fetch errors
+        }
+      }
     })();
 
     const unsubscribe = isFirebaseConfigured
@@ -240,6 +264,9 @@ export function useEvents() {
         ...input,
       };
       persist([...eventsRef.current, created]);
+      if (isGoogleCalendarConfigured) {
+        pushEventToGoogleCalendar(created).catch(() => {});
+      }
       return created;
     },
     [persist]
@@ -254,7 +281,11 @@ export function useEvents() {
 
   const removeEvent = useCallback(
     (id: string) => {
+      const target = eventsRef.current.find((e) => e.id === id);
       persist(eventsRef.current.filter((e) => e.id !== id));
+      if (target && isGoogleCalendarConfigured) {
+        deleteEventFromGoogleCalendar(target).catch(() => {});
+      }
     },
     [persist]
   );

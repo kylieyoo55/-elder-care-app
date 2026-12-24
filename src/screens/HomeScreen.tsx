@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CallWebView } from "../components/CallWebView";
 import { Card3D, GradientColors } from "../components/Card3D";
 import { CalendarModal } from "../components/CalendarModal";
+import { MedicationModal } from "../components/MedicationModal";
 import { FAMILY_CONTACTS } from "../config/family";
 import {
   DiscordReply,
@@ -72,8 +73,16 @@ import {
   formatTimeSpoken,
   getNextEvent,
   parseVoiceSchedule,
+  toDateKey,
   useEvents,
 } from "../services/schedule";
+import {
+  findNextPendingRoutine,
+  getPersonLabel,
+  isRoutineTakenToday,
+  parseVoiceMedRoutine,
+  useMedRoutines,
+} from "../services/medications";
 import { ContactSleepStatus, getContactSleepStatus } from "../services/timezone";
 import {
   ensureMicPermissionOnce,
@@ -81,7 +90,7 @@ import {
   stopVoiceRecording,
 } from "../services/voiceRecorder";
 import { createCallRoom } from "../services/voiceCall";
-import { FamilyContact, MemberProfileOverride } from "../types";
+import { FamilyContact, MedRoutine, MemberProfileOverride } from "../types";
 import { SettingsScreen } from "./SettingsScreen";
 
 const HOLD_DURATION_MS = 1000;
@@ -90,14 +99,14 @@ const ALBUM_SLIDE_INTERVAL_MS = 6000;
 const LAST_REPLY_ID_KEY = "@elder_care_last_reply_id_v1";
 const MEMBER_PROFILES_KEY = "@elder_care_member_profiles_v1";
 
-const BG: GradientColors = ["#E4F0DD", "#B9D3AD", "#7FA56F"];
-const GLASS: GradientColors = ["#FFFFFF", "#EEF5EA"];
-const INSULIN_COLORS: GradientColors = ["#4ADE9C", "#0F9D6B"];
-const MEDICINE_COLORS: GradientColors = ["#7DB5FF", "#2F6FE0"];
-const TAXI_COLORS: GradientColors = ["#FFD65C", "#F2A516"];
-const SCHEDULE_COLORS: GradientColors = ["#FFFFFF", "#E9EEFF"];
-const MSG_COLORS: GradientColors = ["#8B5CF6", "#6D28D9"];
-const MIC_COLORS: GradientColors = ["#3B4A3B", "#1B261B"];
+const BG: GradientColors = ["#F6F4FC", "#EDE9FA", "#E2DAF7"];
+const GLASS: GradientColors = ["#FFFFFF", "#FBF9FF"];
+const INSULIN_COLORS: GradientColors = ["#34D399", "#059669"];
+const MEDICINE_COLORS: GradientColors = ["#60A5FA", "#2563EB"];
+const TAXI_COLORS: GradientColors = ["#FDE047", "#F59E0B"];
+const SCHEDULE_COLORS: GradientColors = ["#FFFFFF", "#F3F0FF"];
+const MSG_COLORS: GradientColors = ["#8B7BF7", "#6D5DF6"];
+const MIC_COLORS: GradientColors = ["#FFFFFF", "#F3F0FF"];
 const MIC_REC_COLORS: GradientColors = ["#FF7A7A", "#D92D2D"];
 const SOS_COLORS: GradientColors = ["#FF6B6B", "#D81F1F"];
 
@@ -109,6 +118,7 @@ interface ActiveAlert {
   body: string;
   speech: string;
   kind: "insulin" | "medicine" | "taxi" | "schedule";
+  routineId?: string;
 }
 
 function formatCallDuration(totalSeconds: number) {
@@ -130,27 +140,37 @@ function formatKoreanClock(now: Date) {
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { events, addEvent, setDone, removeEvent } = useEvents();
+  const {
+    routines: medRoutines,
+    addRoutine: addMedRoutine,
+    markRoutineTaken: markMedRoutineTaken,
+    removeRoutine: removeMedRoutine,
+  } = useMedRoutines();
 
   const [clock, setClock] = useState(() => formatKoreanClock(new Date()));
   const [audioMode, setAudioMode] = useState<AudioMode>("short");
   const lastNonOffModeRef = useRef<Exclude<AudioMode, "off">>("short");
-  const [promptingMode, setPromptingMode] = useState<"none" | "schedule" | "message">("none");
+  const [promptingMode, setPromptingMode] = useState<"none" | "schedule" | "message" | "med">("none");
   const [isAlbumMode, setIsAlbumMode] = useState(false);
   const [albumPhotos, setAlbumPhotos] = useState<AlbumPhoto[]>(FALLBACK_ALBUM_PHOTOS);
   const [slideIndex, setSlideIndex] = useState(0);
   const [activeAlert, setActiveAlert] = useState<ActiveAlert | null>(null);
 
   const [showCalendar, setShowCalendar] = useState(false);
+  const [showMedModal, setShowMedModal] = useState(false);
   const [focusDate, setFocusDate] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [processing, setProcessing] = useState(false);
   const [msgRecording, setMsgRecording] = useState<Audio.Recording | null>(null);
   const [msgSending, setMsgSending] = useState(false);
+  const [medRecording, setMedRecording] = useState<Audio.Recording | null>(null);
+  const [medProcessing, setMedProcessing] = useState(false);
   const [latestReply, setLatestReply] = useState<DiscordReply | null>(null);
   const [showReplyPopup, setShowReplyPopup] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const lastSeenReplyIdRef = useRef<string | null>(null);
+  const alertedMedKeysRef = useRef<Set<string>>(new Set());
 
   const [medOverride, setMedOverride] = useState<MedKind | null>(null);
   const [memberProfiles, setMemberProfiles] = useState<Record<string, MemberProfileOverride>>({});
@@ -224,8 +244,11 @@ export function HomeScreen() {
   });
   const nextEvent = getNextEvent(events, now);
   const pendingMed = findPendingMedEvent(events, now);
+  const activeMedRoutine = findNextPendingRoutine(medRoutines, now, medOverride ?? undefined);
   const medKind: MedKind =
-    medOverride ?? (pendingMed && pendingMed.category === "medicine" ? "medicine" : "insulin");
+    medOverride ??
+    activeMedRoutine?.kind ??
+    (pendingMed && pendingMed.category === "medicine" ? "medicine" : "insulin");
 
   const speak = useCallback(
     (text: string) => {
@@ -265,6 +288,9 @@ export function HomeScreen() {
     showCallOverlay ||
     Boolean(sleepingNotice) ||
     showMedDone ||
+    showMedModal ||
+    Boolean(medRecording) ||
+    medProcessing ||
     taxiStep !== "none" ||
     showSosDone ||
     showCalendar ||
@@ -693,16 +719,75 @@ export function HomeScreen() {
     }, 5000);
   };
 
-  const handleMedComplete = () => {
-    const kind = medKind;
-    const pending = findPendingMedEvent(events, new Date(), kind);
-    if (pending) setDone(pending.id, true);
+  // 매일 반복되는 엄마 인슐린 / 아빠 약 시간 자동 알림 (30초마다 확인)
+  useEffect(() => {
+    const checkDueMeds = () => {
+      const current = new Date();
+      const todayKey = toDateKey(current);
+      const nowMinutes = current.getHours() * 60 + current.getMinutes();
+
+      for (const r of medRoutines) {
+        if (isRoutineTakenToday(r, current)) continue;
+        const alertKey = `${r.id}:${todayKey}`;
+        if (alertedMedKeysRef.current.has(alertKey)) continue;
+
+        const [h, m] = r.time.split(":").map(Number);
+        if (Number.isNaN(h) || Number.isNaN(m)) continue;
+        const itemMinutes = h * 60 + m;
+        const diff = nowMinutes - itemMinutes;
+        if (diff >= 0 && diff <= 2) {
+          alertedMedKeysRef.current.add(alertKey);
+          const who = getPersonLabel(r.person);
+          const kindLabel = r.kind === "insulin" ? "인슐린" : "약";
+          setIsAlbumMode(false);
+          setMedOverride(r.kind);
+          const nextAlert: ActiveAlert = {
+            badge: `${who} ${kindLabel} 시간`,
+            title: `${who}, ${r.name} 시간이에요!`,
+            body: r.dosage
+              ? `${r.dosage} · 완료 후 아래 확인 버튼을 눌러주세요.`
+              : "완료 후 아래 확인 버튼을 눌러주세요.",
+            speech: `${who}, ${r.name} ${r.dosage ? `${r.dosage} ` : ""}시간이에요. 완료하시면 확인 버튼을 눌러주세요.`,
+            kind: r.kind,
+            routineId: r.id,
+          };
+          setActiveAlert(nextAlert);
+          speak(nextAlert.speech);
+          break;
+        }
+      }
+    };
+
+    checkDueMeds();
+    const id = setInterval(checkDueMeds, 30000);
+    return () => clearInterval(id);
+  }, [medRoutines, speak]);
+
+  const handleMedComplete = (targetRoutine?: MedRoutine | null) => {
+    const matched = targetRoutine ?? activeMedRoutine;
+    const kind: MedKind = matched?.kind ?? medKind;
+    if (matched) {
+      markMedRoutineTaken(matched.id, true);
+    } else {
+      const pending = findPendingMedEvent(events, new Date(), kind);
+      if (pending) setDone(pending.id, true);
+    }
     setMedOverride(null);
     setMedDoneKind(kind);
     setShowMedDone(true);
-    const medTitle = kind === "insulin" ? "✅ 인슐린 투여 완료" : "✅ 약 복용 완료";
+
+    const who = matched ? `${getPersonLabel(matched.person)} ` : "";
+    const detail = matched
+      ? `${who}${matched.name}${matched.dosage ? ` (${matched.dosage})` : ""}`
+      : kind === "insulin"
+        ? "인슐린"
+        : "약";
+    const medTitle = kind === "insulin" ? `✅ ${who}인슐린 투여 완료` : `✅ ${who}약 복용 완료`;
     const medText =
-      kind === "insulin" ? "💉 인슐린 맞았어요!" : "💊 약 먹었어요!";
+      kind === "insulin"
+        ? `💉 ${detail} 맞았어요!`
+        : `💊 ${detail} 먹었어요!`;
+
     recordFamilyMedDone(kind).catch(() => {});
     postFamilyChatMessage({
       sender: "부모님",
@@ -717,12 +802,12 @@ export function HomeScreen() {
     notifyDiscordMedDone(kind).catch(() => {});
     speakFull(
       kind === "insulin"
-        ? "잘하셨어요! 가족에게 인슐린 맞으셨다고 알렸어요."
-        : "잘하셨어요! 가족에게 약 드셨다고 알렸어요."
+        ? `잘하셨어요! 가족에게 ${detail} 맞으셨다고 알렸어요.`
+        : `잘하셨어요! 가족에게 ${detail} 드셨다고 알렸어요.`
     );
     logCaregiverEvent({
-      title: kind === "insulin" ? "✅ 인슐린 완료" : "✅ 약 복용 완료",
-      detail: `부모님께서 ${kind === "insulin" ? "인슐린 투여" : "약 복용"} 완료를 알리셨습니다.`,
+      title: medTitle,
+      detail: `부모님께서 ${medText} 완료를 알리셨습니다.`,
       type: "success",
     }).catch(() => {});
   };
@@ -863,7 +948,15 @@ export function HomeScreen() {
   // 🎤 말로 일정 올리기: 짧은 안내 완료 후 녹음 → ElevenLabs STT → 자동 분석 → 달력에 등록
   const handleVoiceSchedule = async () => {
     resetInactivityTimer();
-    if (processing || msgSending || Boolean(msgRecording) || promptingMode !== "none") return;
+    if (
+      processing ||
+      msgSending ||
+      Boolean(msgRecording) ||
+      Boolean(medRecording) ||
+      medProcessing ||
+      promptingMode !== "none"
+    )
+      return;
 
     if (recording) {
       setProcessing(true);
@@ -933,7 +1026,15 @@ export function HomeScreen() {
   // 💬 말로 가족에게 메시지 보내기: 짧은 안내 완료 후 녹음 → ElevenLabs STT → 디스코드 가족방 자동 전송
   const handleVoiceMessage = async () => {
     resetInactivityTimer();
-    if (msgSending || Boolean(recording) || processing || promptingMode !== "none") return;
+    if (
+      msgSending ||
+      Boolean(recording) ||
+      processing ||
+      Boolean(medRecording) ||
+      medProcessing ||
+      promptingMode !== "none"
+    )
+      return;
 
     if (msgRecording) {
       setMsgSending(true);
@@ -989,6 +1090,76 @@ export function HomeScreen() {
       }
       const rec = await startVoiceRecording();
       setMsgRecording(rec);
+    } catch (error) {
+      setPromptingMode("none");
+      Alert.alert("마이크 오류", error instanceof Error ? error.message : "녹음을 시작할 수 없어요.");
+    }
+  };
+
+  // 💊 말로 엄마 인슐린 / 아빠 약 시간표 추가
+  const handleVoiceAddMedRoutine = async () => {
+    resetInactivityTimer();
+    if (
+      medProcessing ||
+      Boolean(recording) ||
+      processing ||
+      Boolean(msgRecording) ||
+      msgSending ||
+      promptingMode !== "none"
+    )
+      return;
+
+    if (medRecording) {
+      setMedProcessing(true);
+      try {
+        const { uri } = await stopVoiceRecording(medRecording);
+        setMedRecording(null);
+        if (!isElevenLabsConfigured) {
+          throw new Error("음성 인식 설정(ElevenLabs API 키)이 필요합니다.");
+        }
+        const text = await transcribeWithElevenLabs(uri);
+        if (!text) throw new Error("목소리를 알아듣지 못했어요. 다시 한 번 말씀해 주세요.");
+
+        const parsed = parseVoiceMedRoutine(text);
+        const created = addMedRoutine(parsed);
+        const who = getPersonLabel(created.person);
+        const summary = `${who} ${formatTimeShort(created.time)} ${created.name}${created.dosage ? ` (${created.dosage})` : ""}`;
+        setToast(`💊 약 시간표 추가: ${summary}`);
+        speakFull(`${summary}, 약 시간표에 올렸어요.`);
+        postFamilyChatMessage({
+          sender: "부모님",
+          role: "parent",
+          kind: "med",
+          text: `💊 새 약 시간표 등록: ${summary}`,
+        }).catch(() => {});
+      } catch (error) {
+        setMedRecording(null);
+        Alert.alert(
+          "약 시간표 추가",
+          error instanceof Error ? error.message : "약 시간을 등록하지 못했어요."
+        );
+      } finally {
+        setMedProcessing(false);
+      }
+      return;
+    }
+
+    try {
+      await stopSpeaking();
+      if ((audioMode === "short" || audioMode === "full") && isElevenLabsConfigured) {
+        setPromptingMode("med");
+        try {
+          await speakWithElevenLabs("무슨 약인지, 몇 시인지 말씀해 주세요.", {
+            waitForFinish: true,
+          });
+        } catch {
+          // 안내 실패 시에도 녹음 바로 시작
+        } finally {
+          setPromptingMode("none");
+        }
+      }
+      const rec = await startVoiceRecording();
+      setMedRecording(rec);
     } catch (error) {
       setPromptingMode("none");
       Alert.alert("마이크 오류", error instanceof Error ? error.message : "녹음을 시작할 수 없어요.");
@@ -1134,14 +1305,14 @@ export function HomeScreen() {
           })}
         </View>
 
-        {/* 둘째 줄: 인슐린/약 + 택시 */}
+        {/* 둘째 줄: 인슐린/약 (1초 꾹 + 시간표 관리) + 큰 말로 메시지 보내기 */}
         <View style={[styles.gridRow, { flex: 1.35 }]}>
           <View style={styles.flexCard}>
             <Card3D
               colors={medKind === "insulin" ? INSULIN_COLORS : MEDICINE_COLORS}
-              borderColor="rgba(255,255,255,0.6)"
+              borderColor="rgba(255,255,255,0.65)"
               style={{ flex: 1 }}
-              onPressIn={() => startHold(medProgress, handleMedComplete)}
+              onPressIn={() => startHold(medProgress, () => handleMedComplete(activeMedRoutine))}
               onPressOut={() => cancelHold(medProgress)}
             >
               <Animated.View style={[styles.holdFill, { width: medWidth }]} />
@@ -1149,12 +1320,26 @@ export function HomeScreen() {
                 <View style={styles.bigIconCircle}>
                   <Text style={styles.bigEmoji}>{medKind === "insulin" ? "💉" : "💊"}</Text>
                 </View>
-                <Text style={styles.whiteTitle}>
-                  {medKind === "insulin" ? "인슐린\n맞았어요!" : "약\n먹었어요!"}
+                <Text style={styles.whiteTitle} numberOfLines={2}>
+                  {activeMedRoutine
+                    ? `${getPersonLabel(activeMedRoutine.person)} · ${activeMedRoutine.name}`
+                    : medKind === "insulin"
+                      ? "인슐린\n맞았어요!"
+                      : "약\n먹었어요!"}
                 </Text>
-                <Text style={styles.holdPill}>1초 꾹 누르기</Text>
+                <Text style={styles.holdPill} numberOfLines={1}>
+                  {activeMedRoutine
+                    ? `${formatTimeShort(activeMedRoutine.time)}${activeMedRoutine.dosage ? ` · ${activeMedRoutine.dosage}` : ""}`
+                    : "1초 꾹 누르기"}
+                </Text>
               </View>
             </Card3D>
+            <TouchableOpacity
+              style={styles.listChip}
+              onPress={() => setShowMedModal(true)}
+            >
+              <Text style={styles.swapChipText}>📋</Text>
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.swapChip}
               onPress={() => setMedOverride(medKind === "insulin" ? "medicine" : "insulin")}
@@ -1164,32 +1349,32 @@ export function HomeScreen() {
           </View>
 
           <Card3D
-            colors={recording ? MIC_REC_COLORS : MIC_COLORS}
-            borderColor="rgba(255,255,255,0.35)"
+            colors={msgRecording ? MIC_REC_COLORS : MSG_COLORS}
+            borderColor="rgba(255,255,255,0.5)"
             style={styles.flexCard}
-            onPress={handleVoiceSchedule}
+            onPress={handleVoiceMessage}
           >
             <View style={styles.cardCenter}>
               <View style={styles.bigIconCircle}>
                 <Text style={styles.bigEmoji}>
-                  {processing ? "⏳" : promptingMode === "schedule" ? "🔊" : recording ? "🔴" : "🎤"}
+                  {msgSending ? "⏳" : promptingMode === "message" ? "🔊" : msgRecording ? "🔴" : "💬"}
                 </Text>
               </View>
               <Text style={styles.whiteTitle}>
-                {processing
-                  ? "일정\n만드는 중..."
-                  : promptingMode === "schedule"
+                {msgSending
+                  ? "메시지\n전송 중..."
+                  : promptingMode === "message"
                     ? "잠시만요\n안내 중..."
-                    : recording
+                    : msgRecording
                       ? "지금\n말씀하세요"
-                      : "말로 일정\n올리기"}
+                      : "말로 메시지\n보내기"}
               </Text>
-              <Text style={styles.tapPill}>
-                {processing
+              <Text style={styles.msgPill}>
+                {msgSending
                   ? "잠시만요"
-                  : promptingMode === "schedule"
+                  : promptingMode === "message"
                     ? "곧 시작"
-                    : recording
+                    : msgRecording
                       ? "다 말했으면 터치"
                       : "누르고 말하기"}
               </Text>
@@ -1197,30 +1382,33 @@ export function HomeScreen() {
           </Card3D>
         </View>
 
-        {/* 셋째 줄: 일정 달력 + 메시지 + 택시 (노란색) */}
+        {/* 셋째 줄: 일정 달력 + 말로 일정 올리기 + 택시 (노란색) */}
         <View style={[styles.gridRow, { height: 92 }]}>
           <Card3D colors={SCHEDULE_COLORS} style={styles.flexCard} radius={26} onPress={openCalendar}>
             <Text style={styles.barEmoji}>📅</Text>
             <Text style={styles.barTitleSmall} numberOfLines={1}>일정 달력</Text>
           </Card3D>
           <Card3D
-            colors={msgRecording ? MIC_REC_COLORS : MSG_COLORS}
-            borderColor="rgba(255,255,255,0.45)"
+            colors={recording ? MIC_REC_COLORS : MIC_COLORS}
+            borderColor="rgba(255,255,255,0.75)"
             style={styles.flexCard}
             radius={26}
-            onPress={handleVoiceMessage}
+            onPress={handleVoiceSchedule}
           >
             <Text style={styles.barEmoji}>
-              {msgSending ? "⏳" : promptingMode === "message" ? "🔊" : msgRecording ? "🔴" : "💬"}
+              {processing ? "⏳" : promptingMode === "schedule" ? "🔊" : recording ? "🔴" : "🎤"}
             </Text>
-            <Text style={styles.barTitleLightSmall} numberOfLines={1}>
-              {msgSending
-                ? "전송 중"
-                : promptingMode === "message"
+            <Text
+              style={recording ? styles.barTitleLightSmall : styles.barTitleSmall}
+              numberOfLines={1}
+            >
+              {processing
+                ? "등록 중"
+                : promptingMode === "schedule"
                   ? "안내 중"
-                  : msgRecording
+                  : recording
                     ? "말씀하세요"
-                    : "메시지"}
+                    : "일정 올리기"}
             </Text>
           </Card3D>
           <Card3D
@@ -1236,6 +1424,31 @@ export function HomeScreen() {
         </View>
       </View>
       <View style={{ height: insets.bottom + 10 }} />
+
+      {/* 엄마 인슐린 / 아빠 약 시간표 (달력 일정과 분리) */}
+      <MedicationModal
+        visible={showMedModal}
+        onClose={() => setShowMedModal(false)}
+        routines={medRoutines}
+        onAddRoutine={(input) => {
+          const created = addMedRoutine(input);
+          const who = getPersonLabel(created.person);
+          const summary = `${who} ${formatTimeShort(created.time)} ${created.name}${created.dosage ? ` (${created.dosage})` : ""}`;
+          setToast(`💊 약 시간표 추가: ${summary}`);
+          postFamilyChatMessage({
+            sender: "부모님",
+            role: "parent",
+            kind: "med",
+            text: `💊 새 약 시간표 등록: ${summary}`,
+          }).catch(() => {});
+        }}
+        onToggleTaken={markMedRoutineTaken}
+        onDelete={removeMedRoutine}
+        recording={Boolean(medRecording)}
+        processing={medProcessing}
+        prompting={promptingMode === "med"}
+        onVoiceAdd={handleVoiceAddMedRoutine}
+      />
 
       {/* 일정 달력 */}
       <CalendarModal
@@ -1346,9 +1559,12 @@ export function HomeScreen() {
               style={styles.reminderOkBtn}
               onPress={() => {
                 const kind = activeAlert?.kind;
+                const matchedRoutine = activeAlert?.routineId
+                  ? medRoutines.find((r) => r.id === activeAlert.routineId)
+                  : null;
                 stopSpeaking().catch(() => {});
                 setActiveAlert(null);
-                if (kind === "insulin" || kind === "medicine") handleMedComplete();
+                if (kind === "insulin" || kind === "medicine") handleMedComplete(matchedRoutine);
               }}
             >
               <Text style={styles.reminderOkText}>✓ 네, 확인했어요!</Text>
@@ -1687,10 +1903,10 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 8 },
   headerLeft: { flex: 1 },
   topRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  dateText: { fontSize: 19, fontWeight: "800", color: "#2F4A2A" },
-  iconChip: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.75)", alignItems: "center", justifyContent: "center" },
+  dateText: { fontSize: 19, fontWeight: "800", color: "#4C3D99" },
+  iconChip: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.88)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#EAE5F8" },
   iconChipText: { fontSize: 16 },
-  timeText: { fontSize: 46, fontWeight: "900", color: "#1F2D1F", marginTop: 0 },
+  timeText: { fontSize: 46, fontWeight: "900", color: "#231F3A", marginTop: 0 },
 
   sosWrap: { alignItems: "center", marginLeft: 10 },
   sosShadow: { shadowColor: "#7F1D1D", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 9, borderRadius: 36 },
@@ -1703,22 +1919,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "rgba(255,255,255,0.82)",
+    backgroundColor: "rgba(255,255,255,0.92)",
     borderRadius: 22,
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.95)",
+    borderColor: "#EAE5F8",
     paddingVertical: 10,
     paddingHorizontal: 12,
     marginBottom: 12,
-    shadowColor: "#1F3A1C",
+    shadowColor: "#4C3D99",
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
-    elevation: 6,
+    elevation: 5,
   },
-  bannerIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#E7F1E2", alignItems: "center", justifyContent: "center" },
-  bannerWhen: { fontSize: 13, fontWeight: "800", color: "#4B6B44" },
-  bannerTitle: { fontSize: 20, fontWeight: "900", color: "#1F2D1F" },
+  bannerIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#F3F0FF", alignItems: "center", justifyContent: "center" },
+  bannerWhen: { fontSize: 13, fontWeight: "800", color: "#6E6A85" },
+  bannerTitle: { fontSize: 20, fontWeight: "900", color: "#231F3A" },
 
   replyBanner: {
     flexDirection: "row",
@@ -1741,39 +1957,41 @@ const styles = StyleSheet.create({
   replyBannerAuthor: { fontSize: 13, fontWeight: "800", color: "#5B21B6" },
   replyBannerText: { fontSize: 18, fontWeight: "900", color: "#1E1B4B", lineHeight: 24 },
 
-  toast: { backgroundColor: "#1F2D1F", borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 10 },
+  toast: { backgroundColor: "#231F3A", borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 10 },
   toastText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", textAlign: "center" },
 
   grid: { flex: 1, gap: 14 },
   gridRow: { flexDirection: "row", gap: 12 },
   flexCard: { flex: 1 },
 
-  avatar: { width: 70, height: 70, borderRadius: 35, borderWidth: 3, borderColor: "#FFFFFF", backgroundColor: "#E2E8F0" },
+  avatar: { width: 70, height: 70, borderRadius: 35, borderWidth: 3, borderColor: "#FFFFFF", backgroundColor: "#EDE9FE" },
   avatarSleeping: { opacity: 0.72 },
-  contactName: { fontSize: 22, fontWeight: "900", color: "#1F2D1F", marginTop: 8 },
-  callPill: { marginTop: 6, backgroundColor: "#1F2D1F", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
+  contactName: { fontSize: 22, fontWeight: "900", color: "#231F3A", marginTop: 8 },
+  callPill: { marginTop: 6, backgroundColor: "#7360F2", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
   callPillText: { fontSize: 13, fontWeight: "800", color: "#FFFFFF" },
   sleepPill: { backgroundColor: "#312E81" },
   sleepPillText: { color: "#E0E7FF" },
 
-  cardCenter: { alignItems: "center", justifyContent: "center", gap: 6, zIndex: 2 },
+  cardCenter: { alignItems: "center", justifyContent: "center", gap: 6, zIndex: 2, paddingHorizontal: 8 },
   bigIconCircle: { width: 72, height: 72, borderRadius: 36, backgroundColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.6)" },
   bigEmoji: { fontSize: 40 },
-  whiteTitle: { fontSize: 23, fontWeight: "900", color: "#FFFFFF", textAlign: "center", lineHeight: 29, textShadowColor: "rgba(0,0,0,0.25)", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 3 },
+  whiteTitle: { fontSize: 22, fontWeight: "900", color: "#FFFFFF", textAlign: "center", lineHeight: 28, textShadowColor: "rgba(0,0,0,0.22)", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 3 },
   darkTitle: { fontSize: 23, fontWeight: "900", color: "#3B2A00", textAlign: "center", lineHeight: 29 },
-  holdPill: { fontSize: 13, fontWeight: "800", color: "#064E3B", backgroundColor: "rgba(255,255,255,0.9)", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: "hidden" },
+  holdPill: { fontSize: 12.5, fontWeight: "800", color: "#064E3B", backgroundColor: "rgba(255,255,255,0.92)", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: "hidden", maxWidth: "100%" },
+  msgPill: { fontSize: 13, fontWeight: "800", color: "#4C1D95", backgroundColor: "rgba(255,255,255,0.92)", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: "hidden" },
   tapPill: { fontSize: 13, fontWeight: "800", color: "#3B2A00", backgroundColor: "rgba(255,255,255,0.9)", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: "hidden" },
   holdFill: { position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,40,30,0.45)" },
-  swapChip: { position: "absolute", top: 8, right: 8, width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.85)", alignItems: "center", justifyContent: "center", zIndex: 5 },
+  listChip: { position: "absolute", top: 8, left: 8, width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.9)", alignItems: "center", justifyContent: "center", zIndex: 5 },
+  swapChip: { position: "absolute", top: 8, right: 8, width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.9)", alignItems: "center", justifyContent: "center", zIndex: 5 },
   swapChipText: { fontSize: 16 },
 
   barEmoji: { fontSize: 30 },
-  barTitle: { fontSize: 19, fontWeight: "900", color: "#1F2D1F", marginTop: 2 },
+  barTitle: { fontSize: 19, fontWeight: "900", color: "#231F3A", marginTop: 2 },
   barTitleLight: { fontSize: 19, fontWeight: "900", color: "#FFFFFF", marginTop: 2 },
-  barTitleSmall: { fontSize: 16, fontWeight: "900", color: "#1F2D1F", marginTop: 2 },
-  barTitleLightSmall: { fontSize: 16, fontWeight: "900", color: "#FFFFFF", marginTop: 2 },
+  barTitleSmall: { fontSize: 15.5, fontWeight: "900", color: "#231F3A", marginTop: 2 },
+  barTitleLightSmall: { fontSize: 15.5, fontWeight: "900", color: "#FFFFFF", marginTop: 2 },
 
-  settingsClose: { margin: 20, backgroundColor: "#1F2D1F", borderRadius: 999, paddingVertical: 16, alignItems: "center" },
+  settingsClose: { margin: 20, backgroundColor: "#7360F2", borderRadius: 999, paddingVertical: 16, alignItems: "center" },
   settingsCloseText: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
 
   albumOverlay: { flex: 1, backgroundColor: "#000000", justifyContent: "space-between" },
