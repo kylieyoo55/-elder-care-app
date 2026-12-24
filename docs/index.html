@@ -1166,19 +1166,20 @@
 
   <!-- 같은 앱 안에서 자연스럽게 열리는 통화 화면 -->
   <div id="inAppCallOverlay" class="inapp-call-overlay hidden">
-    <iframe
-      id="callIframe"
-      title="가족 음성 통화"
-      allow="microphone *; autoplay *; camera *"
-      style="width:1px;height:1px;opacity:0;position:absolute;pointer-events:none;border:0;"
-    ></iframe>
     <div class="inapp-call-top">
       <div id="inAppCallBadge" class="inapp-call-badge">🟢 통화 중 · 00:00</div>
       <h2 id="inAppCallTitle" class="inapp-call-name">부모님</h2>
-      <p id="inAppCallSub" class="inapp-call-sub">연결 중입니다... 마이크가 켜져 있어요</p>
+      <p id="inAppCallSub" class="inapp-call-sub">아래 화면에서 마이크 허용이 뜨면 눌러주세요</p>
     </div>
-    <div class="inapp-call-avatar-ring" id="inAppCallEmoji">👵</div>
+    <div class="inapp-call-avatar-ring" id="inAppCallEmoji" style="width:116px;height:116px;font-size:56px;">👵</div>
+    <iframe
+      id="callIframe"
+      title="가족 음성 통화"
+      allow="microphone *; autoplay *; speaker-selection *; camera *"
+      style="width:100%;max-width:340px;height:150px;border-radius:18px;border:1.5px solid rgba(255,255,255,0.25);background:rgba(0,0,0,0.22);"
+    ></iframe>
     <div class="inapp-call-controls">
+      <a id="inAppCallFallbackLink" class="inapp-map-link" href="#" target="_blank" rel="noopener">🔊 소리가 안 들리면 여기를 눌러 직접 연결</a>
       <a id="inAppCallMapLink" class="inapp-map-link hidden" href="#" target="_blank" rel="noopener">📍 부모님 현재 위치 보기</a>
       <button id="inAppHangupBtn" class="inapp-hangup-btn" type="button">📞 전화 끊기</button>
     </div>
@@ -1437,6 +1438,9 @@
       } else {
         mapLink.classList.add("hidden");
       }
+
+      const fallbackLink = $("inAppCallFallbackLink");
+      if (fallbackLink) fallbackLink.href = url;
 
       $("callIframe").src = url;
       clearInterval(inAppCallTimer);
