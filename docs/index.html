@@ -3,33 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#2F4A2A" />
+  <meta name="theme-color" content="#071510" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="우리가족" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.jpg" />
   <link rel="icon" href="./icon.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet" />
   <title>오늘의 안부 · 우리가족</title>
   <style>
     :root {
-      --bg-top: #e4f0dd;
-      --bg-mid: #cfe2c5;
-      --bg-bot: #a4c395;
-      --card: rgba(255, 255, 255, 0.92);
-      --card-solid: #ffffff;
-      --text: #1b281b;
-      --sub: #4b6347;
-      --green: #0f9d6b;
-      --green-dark: #0a7a52;
-      --purple: #7c3aed;
-      --purple-soft: #ede9fe;
-      --amber: #f59e0b;
-      --amber-soft: #fef3c7;
-      --red: #dc2626;
-      --red-soft: #fee2e2;
-      --border: rgba(47, 74, 42, 0.12);
-      --shadow: 0 8px 24px rgba(31, 58, 28, 0.12);
+      --bg-deep: #07130e;
+      --bg-surface: #0b1c15;
+      --bg-bubble-other: #10251d;
+      --bg-bubble-mine: #124634;
+      --bg-card: #0e221a;
+      --bg-input: #10261d;
+      --mint: #12e296;
+      --mint-dim: rgba(18, 226, 150, 0.16);
+      --mint-border: rgba(18, 226, 150, 0.32);
+      --orange: #f59e0b;
+      --red: #f43f5e;
+      --text: #eef9f3;
+      --text-soft: #9bb8aa;
+      --text-muted: #6c8c7c;
+      --border: rgba(18, 226, 150, 0.14);
+      --font-cute-title: "Jua", "Gowun Dodum", -apple-system, sans-serif;
+      --font-cute-body: "Gowun Dodum", "Jua", -apple-system, sans-serif;
     }
 
     * {
@@ -41,10 +44,14 @@
       margin: 0;
       padding: 0;
       height: 100%;
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
-      background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+      font-family: var(--font-cute-body);
+      background: radial-gradient(circle at 80% 15%, #113426 0%, #07130e 55%, #040b08 100%);
       color: var(--text);
       overflow: hidden;
+    }
+
+    button, input, select {
+      font-family: var(--font-cute-body);
     }
 
     .app-shell {
@@ -53,17 +60,22 @@
       margin: 0 auto;
       display: flex;
       flex-direction: column;
+      background:
+        radial-gradient(circle at 85% 8%, rgba(18, 226, 150, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 12% 88%, rgba(18, 226, 150, 0.08) 0%, transparent 45%),
+        var(--bg-deep);
+      box-shadow: 0 0 50px rgba(0, 0, 0, 0.65);
       position: relative;
-      background: linear-gradient(180deg, rgba(228,240,221,0.92) 0%, rgba(244,248,242,0.96) 45%, #eef4eb 100%);
-      box-shadow: 0 0 40px rgba(0, 0, 0, 0.12);
     }
 
-    /* LOCK SCREEN */
+    /* LOCK SCREEN (Dark Emerald Welcome Screen inspired by middle mockup) */
     .lock-screen {
       position: fixed;
       inset: 0;
       z-index: 100;
-      background: linear-gradient(160deg, #e4f0dd 0%, #b9d3ad 55%, #7fa56f 100%);
+      background:
+        radial-gradient(circle at 50% 35%, rgba(18, 226, 150, 0.18) 0%, rgba(7, 19, 14, 0.96) 58%),
+        #050e0a;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -74,471 +86,603 @@
     .lock-card {
       width: 100%;
       max-width: 380px;
-      background: rgba(255, 255, 255, 0.94);
-      border-radius: 30px;
-      padding: 28px 22px 24px;
+      background: rgba(13, 30, 23, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-radius: 32px;
+      padding: 26px 22px 24px;
       text-align: center;
-      box-shadow: 0 20px 44px rgba(31, 58, 28, 0.22);
-      border: 2px solid rgba(255, 255, 255, 0.9);
+      border: 1.5px solid var(--mint-border);
+      box-shadow: 0 24px 54px rgba(0, 0, 0, 0.6);
+    }
+    .lock-orbit {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .lock-mini-av {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid rgba(18, 226, 150, 0.45);
+      opacity: 0.85;
     }
     .lock-icon {
-      width: 74px;
-      height: 74px;
-      border-radius: 22px;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
       object-fit: cover;
-      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15);
-      margin-bottom: 12px;
+      border: 3px solid var(--mint);
+      box-shadow: 0 0 26px rgba(18, 226, 150, 0.35);
     }
     .lock-title {
       margin: 0;
-      font-size: 24px;
-      font-weight: 900;
-      color: #1f2d1f;
+      font-family: var(--font-cute-title);
+      font-size: 27px;
+      font-weight: 400;
+      color: #ffffff;
+      line-height: 1.3;
+      letter-spacing: 0.2px;
+    }
+    .lock-title .accent {
+      color: var(--mint);
+    }
+    .lock-underline {
+      display: inline-block;
+      border-bottom: 3px solid var(--orange);
+      padding-bottom: 2px;
     }
     .lock-sub {
-      margin: 6px 0 18px;
+      margin: 10px 0 16px;
       font-size: 14px;
-      color: var(--sub);
-      font-weight: 600;
+      color: var(--text-soft);
     }
+
     .member-row {
       display: flex;
       gap: 8px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .member-btn {
       flex: 1;
-      border: 2px solid #d7e5d1;
-      background: #f6faf4;
-      color: #2f4a2a;
-      border-radius: 14px;
-      padding: 11px 6px;
+      border: 1.5px solid var(--border);
+      background: rgba(16, 38, 29, 0.8);
+      color: var(--text-soft);
+      border-radius: 16px;
+      padding: 10px 6px;
+      font-family: var(--font-cute-title);
       font-size: 16px;
-      font-weight: 800;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: all 0.16s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .member-btn img {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      object-fit: cover;
     }
     .member-btn.active {
-      background: #1f3a1c;
-      border-color: #1f3a1c;
-      color: #ffffff;
-      box-shadow: 0 4px 12px rgba(31, 58, 28, 0.25);
+      background: var(--mint);
+      border-color: var(--mint);
+      color: #062116;
+      box-shadow: 0 6px 18px rgba(18, 226, 150, 0.35);
     }
 
     .pin-dots {
       display: flex;
       justify-content: center;
       gap: 14px;
-      margin: 8px 0 10px;
+      margin: 6px 0 8px;
     }
     .pin-dot {
-      width: 16px;
-      height: 16px;
+      width: 14px;
+      height: 14px;
       border-radius: 50%;
-      border: 2px solid #9ab492;
-      background: transparent;
+      border: 2px solid rgba(18, 226, 150, 0.45);
       transition: all 0.15s;
     }
     .pin-dot.filled {
-      background: #1f3a1c;
-      border-color: #1f3a1c;
-      transform: scale(1.12);
+      background: var(--mint);
+      border-color: var(--mint);
+      box-shadow: 0 0 12px rgba(18, 226, 150, 0.65);
+      transform: scale(1.15);
     }
     .pin-error {
       min-height: 20px;
       font-size: 13px;
-      font-weight: 700;
-      color: var(--red);
-      margin-bottom: 10px;
+      color: #fb7185;
+      margin-bottom: 8px;
     }
     .numpad {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
+      gap: 9px;
     }
     .num-key {
-      border: none;
-      background: #f2f7ef;
-      color: #1f2d1f;
+      border: 1px solid var(--border);
+      background: rgba(16, 38, 29, 0.85);
+      color: #ffffff;
       border-radius: 16px;
-      height: 56px;
+      height: 52px;
+      font-family: var(--font-cute-title);
       font-size: 22px;
-      font-weight: 800;
       cursor: pointer;
-      box-shadow: 0 2px 0 #d5e2cf;
     }
     .num-key:active {
-      transform: translateY(1px);
-      background: #e1eedb;
+      background: var(--mint);
+      color: #062116;
     }
     .num-key.sub-key {
-      font-size: 16px;
-      background: #e9f0e6;
-      color: #3f5a3a;
+      font-size: 15px;
+      color: var(--text-soft);
+      background: rgba(11, 28, 21, 0.9);
     }
 
-    /* HEADER */
+    /* TOP HEADER (Exact dark-emerald right mockup look!) */
     .header {
-      padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 10px;
-      background: rgba(255, 255, 255, 0.78);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--border);
-      z-index: 10;
-    }
-    .header-top {
+      flex-shrink: 0;
+      padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      background: rgba(9, 24, 18, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
     }
-    .brand {
+    .header-left {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
+      min-width: 0;
     }
-    .brand-icon {
+    .header-avatar-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+    .header-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--mint-border);
+    }
+    .header-online-dot {
+      position: absolute;
+      right: 1px;
+      bottom: 1px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--mint);
+      border: 2px solid #091812;
+    }
+    .header-online-dot.err { background: var(--red); }
+
+    .brand-title {
+      font-family: var(--font-cute-title);
+      font-size: 20px;
+      font-weight: 400;
+      color: #ffffff;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brand-status {
+      font-size: 12.5px;
+      color: var(--mint);
+      margin-top: 1px;
+    }
+    .brand-status.err { color: #fb7185; }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .circle-btn {
       width: 38px;
       height: 38px;
-      border-radius: 12px;
-      object-fit: cover;
-      border: 1.5px solid #fff;
-      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
-    }
-    .brand-title {
-      font-size: 18px;
-      font-weight: 900;
-      color: #1f2d1f;
-      line-height: 1.2;
-    }
-    .brand-sub {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--sub);
-      display: flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .live-dot {
-      width: 8px;
-      height: 8px;
       border-radius: 50%;
-      background: #10b981;
-      display: inline-block;
-    }
-    .live-dot.err { background: #ef4444; }
-    .user-chip {
-      border: 1.5px solid #cfe0c8;
-      background: #ffffff;
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 13px;
-      font-weight: 800;
-      color: #1f3a1c;
-      cursor: pointer;
-    }
-
-    .status-pills {
-      display: flex;
-      gap: 8px;
-      margin-top: 10px;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    .status-pills::-webkit-scrollbar { display: none; }
-    .status-pill {
-      flex-shrink: 0;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #ffffff;
-      border: 1.5px solid #dbe7d6;
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 13px;
-      font-weight: 800;
-      color: #253a23;
-      cursor: pointer;
-    }
-    .status-pill.done {
-      background: #ecfdf5;
-      border-color: #6ee7b7;
-      color: #065f46;
-    }
-
-    /* PINNED BANNERS */
-    .banners {
-      padding: 8px 14px 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .banners:empty { display: none; }
-
-    .call-banner {
-      border-radius: 22px;
-      padding: 14px 16px;
-      color: #ffffff;
-      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.28);
-      animation: pulseCard 2s infinite;
-    }
-    .call-banner.sos {
-      background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
-      box-shadow: 0 10px 26px rgba(220, 38, 38, 0.36);
-    }
-    @keyframes pulseCard {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.008); }
-    }
-    .banner-title {
+      border: 1px solid var(--mint-border);
+      background: var(--mint-dim);
+      color: var(--mint);
       font-size: 17px;
-      font-weight: 900;
-      margin-bottom: 4px;
-    }
-    .banner-desc {
-      font-size: 13px;
-      font-weight: 600;
-      opacity: 0.94;
-      margin-bottom: 12px;
-      line-height: 1.4;
-    }
-    .banner-actions {
       display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .btn-pill {
-      flex: 1;
-      min-width: 120px;
-      border: none;
-      border-radius: 14px;
-      padding: 11px 12px;
-      font-size: 14px;
-      font-weight: 900;
-      cursor: pointer;
-      text-decoration: none;
-      text-align: center;
-      display: inline-flex;
       align-items: center;
       justify-content: center;
+      cursor: pointer;
+    }
+    .user-pill {
+      border: 1px solid var(--mint-border);
+      background: var(--mint-dim);
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 5px 11px 5px 6px;
+      font-family: var(--font-cute-title);
+      font-size: 14px;
+      display: flex;
+      align-items: center;
       gap: 6px;
+      cursor: pointer;
     }
-    .btn-white { background: #ffffff; color: #065f46; }
-    .call-banner.sos .btn-white { color: #b91c1c; }
-    .btn-dark { background: rgba(15, 23, 42, 0.78); color: #ffffff; }
-
-    .taxi-banner {
-      border-radius: 22px;
-      padding: 14px 16px;
-      background: linear-gradient(135deg, #fde68a 0%, #fbbf24 100%);
-      color: #451a03;
-      box-shadow: 0 8px 20px rgba(245, 158, 11, 0.25);
+    .user-pill img {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      object-fit: cover;
     }
-    .taxi-banner .btn-white { color: #78350f; }
 
-    .setup-banner {
-      border-radius: 18px;
+    /* LIVE CALL FLOATING BANNER (only while phone is ringing) */
+    .live-strip {
+      flex-shrink: 0;
+      margin: 10px 14px 2px;
       padding: 12px 14px;
-      background: #fff7ed;
-      border: 2px solid #fb923c;
-      color: #7c2d12;
-      font-size: 13px;
-      line-height: 1.5;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #0d6e4c 0%, #094a33 100%);
+      border: 1.5px solid var(--mint);
+      box-shadow: 0 8px 24px rgba(18, 226, 150, 0.24);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
     }
-    .setup-banner pre {
-      background: #1e293b;
-      color: #f8fafc;
-      padding: 10px;
-      border-radius: 12px;
-      font-size: 11px;
+    .live-strip.sos {
+      background: linear-gradient(135deg, #b91c1c 0%, #7f1d1d 100%);
+      border-color: #fda4af;
+      box-shadow: 0 8px 24px rgba(244, 63, 94, 0.34);
+    }
+    .live-strip.hidden { display: none; }
+    .live-strip-top {
+      font-family: var(--font-cute-title);
+      font-size: 17px;
+      color: #ffffff;
+    }
+    .live-strip-btns {
+      display: flex;
+      gap: 8px;
+    }
+    .strip-btn {
+      flex: 1;
+      border: none;
+      border-radius: 14px;
+      padding: 10px 10px;
+      font-family: var(--font-cute-title);
+      font-size: 15px;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .strip-btn.mint { background: var(--mint); color: #052015; }
+    .live-strip.sos .strip-btn.mint { background: #ffffff; color: #b91c1c; }
+    .strip-btn.dark { background: rgba(4, 14, 10, 0.72); color: #ffffff; border: 1px solid rgba(255,255,255,0.2); }
+
+    /* SETUP HELPER */
+    .setup-strip {
+      flex-shrink: 0;
+      margin: 8px 14px 0;
+      padding: 11px 13px;
+      border-radius: 16px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1.5px solid rgba(245, 158, 11, 0.5);
+      color: #fde68a;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .setup-strip.hidden { display: none; }
+    .setup-strip pre {
+      background: #040c09;
+      color: #a7f3d0;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-family: monospace;
+      font-size: 10.5px;
       overflow-x: auto;
-      margin: 8px 0;
+      margin: 6px 0 0;
     }
 
-    /* CHAT TIMELINE */
+    /* FULL-HEIGHT DARK EMERALD CHAT STREAM (Pink box area!) */
     .chat-list {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
       padding: 14px 14px 18px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 13px;
       -webkit-overflow-scrolling: touch;
     }
+
+    .date-divider {
+      align-self: center;
+      background: rgba(18, 226, 150, 0.1);
+      border: 1px solid var(--border);
+      color: var(--text-soft);
+      font-size: 12px;
+      padding: 4px 13px;
+      border-radius: 999px;
+      margin: 2px 0;
+    }
+
     .empty-state {
       margin: auto;
       text-align: center;
-      color: var(--sub);
+      color: var(--text-soft);
       padding: 28px 18px;
     }
-    .empty-state .big { font-size: 42px; margin-bottom: 8px; }
-    .empty-state p { margin: 4px 0; font-size: 14px; font-weight: 700; }
+    .empty-state .big { font-size: 44px; margin-bottom: 10px; }
+    .empty-state h3 {
+      margin: 0 0 6px;
+      font-family: var(--font-cute-title);
+      font-size: 21px;
+      font-weight: 400;
+      color: #ffffff;
+    }
+    .empty-state p { margin: 4px 0; font-size: 14px; line-height: 1.55; }
 
+    /* Message rows (matching right mockup!) */
     .msg-row {
       display: flex;
+      align-items: flex-end;
+      gap: 9px;
+      width: 100%;
+    }
+    .msg-row.mine {
+      flex-direction: row-reverse;
+    }
+
+    .msg-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid var(--mint-border);
+      flex-shrink: 0;
+      background: #102a20;
+    }
+    .msg-avatar-emoji {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #123326;
+      border: 1.5px solid var(--mint-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .msg-col {
+      display: flex;
       flex-direction: column;
-      max-width: 84%;
+      max-width: 78%;
     }
-    .msg-row.parent { align-self: flex-start; }
-    .msg-row.family { align-self: flex-end; align-items: flex-end; }
+    .msg-row.mine .msg-col {
+      align-items: flex-end;
+    }
+
     .msg-sender {
-      font-size: 12px;
-      font-weight: 800;
-      color: var(--sub);
-      margin: 0 6px 4px;
+      font-family: var(--font-cute-title);
+      font-size: 13px;
+      color: var(--text-soft);
+      margin: 0 4px 3px;
     }
-    .msg-bubble-wrap {
+
+    .bubble-line {
       display: flex;
       align-items: flex-end;
       gap: 6px;
     }
-    .msg-row.family .msg-bubble-wrap { flex-direction: row-reverse; }
+    .msg-row.mine .bubble-line {
+      flex-direction: row-reverse;
+    }
 
     .bubble {
-      padding: 11px 14px;
-      border-radius: 20px;
-      font-size: 15px;
-      font-weight: 600;
-      line-height: 1.45;
+      padding: 11px 15px;
+      border-radius: 18px;
+      font-size: 15.5px;
+      line-height: 1.5;
       word-break: break-word;
-      box-shadow: 0 3px 10px rgba(31, 58, 28, 0.08);
+      letter-spacing: 0.1px;
     }
-    .msg-row.parent .bubble {
-      background: #ffffff;
-      color: #1f2d1f;
-      border-top-left-radius: 6px;
-      border: 1px solid rgba(47, 74, 42, 0.08);
+    .msg-row.other .bubble {
+      background: var(--bg-bubble-other);
+      color: #e9f6ef;
+      border: 1px solid rgba(18, 226, 150, 0.14);
+      border-bottom-left-radius: 5px;
     }
-    .msg-row.family .bubble {
-      background: #7c3aed;
+    .msg-row.mine .bubble {
+      background: var(--bg-bubble-mine);
       color: #ffffff;
-      border-top-right-radius: 6px;
+      border: 1px solid rgba(18, 226, 150, 0.34);
+      border-bottom-right-radius: 5px;
+      box-shadow: 0 4px 16px rgba(18, 226, 150, 0.12);
     }
-    .bubble.kind-sos {
-      background: #fef2f2 !important;
-      border: 2px solid #fca5a5 !important;
-      color: #991b1b !important;
+    .bubble.busy-pill {
+      background: #1e293b !important;
+      border-color: rgba(148, 163, 184, 0.35) !important;
     }
-    .bubble.kind-taxi {
-      background: #fffbeb !important;
-      border: 2px solid #fcd34d !important;
-      color: #78350f !important;
-    }
-    .bubble.kind-med {
-      background: #ecfdf5 !important;
-      border: 1.5px solid #6ee7b7 !important;
-      color: #065f46 !important;
-    }
-    .bubble.kind-call {
-      background: #eff6ff !important;
-      border: 1.5px solid #93c5fd !important;
-      color: #1e3a8a !important;
-    }
-    .bubble.kind-busy {
-      background: #334155 !important;
-      color: #ffffff !important;
+    .bubble.taxi-reply {
+      background: rgba(245, 158, 11, 0.2) !important;
+      border-color: rgba(251, 191, 36, 0.5) !important;
+      color: #fef3c7 !important;
     }
 
-    .bubble-links {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-top: 8px;
+    /* Attachment-style Dark Emerald Event Cards INSIDE Chat */
+    .event-card {
+      min-width: 225px;
+      max-width: 280px;
+      border-radius: 18px;
+      border-bottom-left-radius: 5px;
+      background: var(--bg-card);
+      border: 1.5px solid rgba(18, 226, 150, 0.24);
+      overflow: hidden;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
     }
-    .mini-link {
+    .event-card.sos { border-color: rgba(244, 63, 94, 0.65); }
+    .event-card.taxi { border-color: rgba(251, 191, 36, 0.55); }
+    .event-card.med { border-color: rgba(18, 226, 150, 0.45); }
+    .event-card.schedule { border-color: rgba(167, 139, 250, 0.45); }
+
+    .event-head {
+      padding: 9px 13px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-cute-title);
+      font-size: 15px;
+    }
+    .event-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .event-head.call { background: rgba(18, 226, 150, 0.14); color: var(--mint); }
+    .event-head.call .event-badge { background: var(--mint); color: #052015; }
+    .event-head.sos { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
+    .event-head.sos .event-badge { background: #f43f5e; color: #ffffff; }
+    .event-head.taxi { background: rgba(245, 158, 11, 0.18); color: #fde68a; }
+    .event-head.taxi .event-badge { background: #f59e0b; color: #1c1917; }
+    .event-head.med { background: rgba(18, 226, 150, 0.14); color: #6ee7b7; }
+    .event-head.med .event-badge { background: #10b981; color: #052015; }
+    .event-head.schedule { background: rgba(139, 92, 246, 0.2); color: #ddd6fe; }
+    .event-head.schedule .event-badge { background: #8b5cf6; color: #ffffff; }
+
+    .event-body {
+      padding: 10px 13px 12px;
+      font-size: 15px;
+      color: #eef9f3;
+      line-height: 1.48;
+    }
+    .event-sub {
+      font-size: 12.5px;
+      color: var(--text-soft);
+      margin-top: 5px;
+    }
+    .event-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 10px;
+    }
+    .event-actions.row { flex-direction: row; }
+
+    .event-btn {
+      flex: 1;
+      border: none;
+      border-radius: 12px;
+      padding: 9px 10px;
+      font-family: var(--font-cute-title);
+      font-size: 14px;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 6px 10px;
-      border-radius: 10px;
-      background: #1f3a1c;
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 800;
-      text-decoration: none;
-      border: none;
-      cursor: pointer;
+      justify-content: center;
+      gap: 5px;
     }
-    .mini-link.yellow { background: #d97706; }
-    .mini-link.red { background: #dc2626; }
-    .mini-link.blue { background: #2563eb; }
+    .event-btn.mint { background: var(--mint); color: #052015; }
+    .event-btn.red { background: #f43f5e; color: #ffffff; }
+    .event-btn.amber { background: #fbbf24; color: #1c1917; }
+    .event-btn.ghost {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2f5eb;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
 
     .msg-time {
       font-size: 11px;
-      font-weight: 700;
-      color: #6b7f67;
+      color: var(--text-muted);
       white-space: nowrap;
       margin-bottom: 2px;
+      flex-shrink: 0;
     }
 
-    /* BOTTOM BAR */
+    /* BOTTOM FLOATING DARK PILL COMPOSER (exact right mockup bottom!) */
     .composer-wrap {
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-top: 1px solid var(--border);
-      padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+      flex-shrink: 0;
+      padding: 6px 14px calc(env(safe-area-inset-bottom, 0px) + 12px);
+      background: linear-gradient(180deg, rgba(7, 19, 14, 0) 0%, rgba(7, 19, 14, 0.96) 24%);
     }
     .quick-chips {
       display: flex;
       gap: 7px;
       overflow-x: auto;
       scrollbar-width: none;
-      margin-bottom: 8px;
+      margin-bottom: 9px;
     }
     .quick-chips::-webkit-scrollbar { display: none; }
     .quick-chip {
       flex-shrink: 0;
-      border: 1.5px solid #d5e2cf;
-      background: #f5faf2;
-      color: #1f3a1c;
+      border: 1px solid var(--mint-border);
+      background: rgba(16, 38, 29, 0.88);
+      color: #d8f3e5;
       border-radius: 999px;
-      padding: 7px 12px;
-      font-size: 13px;
-      font-weight: 800;
+      padding: 6px 12px;
+      font-family: var(--font-cute-title);
+      font-size: 13.5px;
       cursor: pointer;
     }
-    .quick-chip.amber { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
-    .quick-chip.purple { background: #f5f3ff; border-color: #c4b5fd; color: #5b21b6; }
-    .quick-chip.slate { background: #f1f5f9; border-color: #cbd5e1; color: #1e293b; }
+    .quick-chip.amber { border-color: rgba(251, 191, 36, 0.45); color: #fde68a; }
+    .quick-chip.purple { border-color: rgba(167, 139, 250, 0.45); color: #ddd6fe; }
 
-    .input-row {
+    .input-pill {
       display: flex;
-      gap: 8px;
       align-items: center;
+      gap: 8px;
+      background: var(--bg-input);
+      border: 1.5px solid var(--mint-border);
+      border-radius: 999px;
+      padding: 6px 7px 6px 15px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
     }
     .msg-input {
       flex: 1;
-      border: 2px solid #d5e2cf;
-      background: #ffffff;
-      border-radius: 22px;
-      padding: 11px 15px;
-      font-size: 15px;
-      font-weight: 600;
-      color: #1b281b;
+      border: none;
+      background: transparent;
+      color: #ffffff;
+      font-size: 15.5px;
       outline: none;
+      min-width: 0;
     }
-    .msg-input:focus { border-color: #7c3aed; }
+    .msg-input::placeholder { color: var(--text-muted); }
     .send-btn {
       border: none;
-      background: #7c3aed;
-      color: #ffffff;
-      border-radius: 22px;
-      padding: 11px 18px;
+      background: var(--mint);
+      color: #052015;
+      border-radius: 999px;
+      padding: 9px 17px;
+      font-family: var(--font-cute-title);
       font-size: 15px;
-      font-weight: 900;
       cursor: pointer;
       white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(18, 226, 150, 0.35);
     }
-    .send-btn:disabled { opacity: 0.45; }
 
-    /* MODALS / SHEETS */
+    /* DARK EMERALD BOTTOM SHEETS */
     .sheet-backdrop {
       position: fixed;
       inset: 0;
       z-index: 80;
-      background: rgba(15, 23, 42, 0.55);
+      background: rgba(2, 8, 5, 0.72);
+      backdrop-filter: blur(4px);
       display: flex;
       align-items: flex-end;
       justify-content: center;
@@ -549,11 +693,13 @@
       max-width: 480px;
       max-height: 85dvh;
       overflow-y: auto;
-      background: #ffffff;
+      background: #0c1f17;
+      border-top: 1.5px solid var(--mint-border);
       border-top-left-radius: 28px;
       border-top-right-radius: 28px;
       padding: 20px 18px calc(env(safe-area-inset-bottom, 0px) + 22px);
-      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.55);
+      color: var(--text);
     }
     .sheet-head {
       display: flex;
@@ -562,96 +708,101 @@
       margin-bottom: 14px;
     }
     .sheet-title {
-      font-size: 19px;
-      font-weight: 900;
+      font-family: var(--font-cute-title);
+      font-size: 20px;
+      font-weight: 400;
+      color: #ffffff;
       margin: 0;
     }
     .sheet-close {
-      border: none;
-      background: #f1f5f9;
-      color: #334155;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-soft);
       border-radius: 999px;
-      padding: 7px 13px;
-      font-size: 13px;
-      font-weight: 800;
+      padding: 6px 13px;
+      font-family: var(--font-cute-title);
+      font-size: 13.5px;
       cursor: pointer;
+    }
+    .sheet-note {
+      margin: 0 0 12px;
+      font-size: 13.5px;
+      color: var(--text-soft);
+      line-height: 1.45;
     }
     .preset-btn {
       width: 100%;
       text-align: left;
-      border: 1.5px solid #e2e8f0;
-      background: #f8fafc;
-      color: #0f172a;
+      border: 1px solid var(--border);
+      background: #112a20;
+      color: #eef9f3;
       border-radius: 16px;
-      padding: 14px 15px;
+      padding: 13px 15px;
       font-size: 15px;
-      font-weight: 800;
-      margin-bottom: 9px;
+      margin-bottom: 8px;
       cursor: pointer;
     }
-    .preset-btn:active { background: #e2e8f0; }
+    .preset-btn:active { background: #173a2c; }
 
     .field-label {
       display: block;
-      font-size: 13px;
-      font-weight: 800;
-      color: #475569;
-      margin: 10px 0 6px;
+      font-family: var(--font-cute-title);
+      font-size: 14px;
+      color: var(--text-soft);
+      margin: 11px 0 6px;
     }
     .field-input, .field-select {
       width: 100%;
-      border: 2px solid #e2e8f0;
+      border: 1.5px solid var(--mint-border);
       border-radius: 14px;
-      padding: 12px 14px;
+      padding: 11px 13px;
       font-size: 15px;
-      font-weight: 700;
-      color: #0f172a;
-      background: #ffffff;
+      color: #ffffff;
+      background: #081610;
       outline: none;
     }
-    .field-input:focus, .field-select:focus { border-color: #7c3aed; }
+    .field-input:focus, .field-select:focus { border-color: var(--mint); }
     .primary-full {
       width: 100%;
       margin-top: 14px;
       border: none;
       border-radius: 16px;
       padding: 14px;
-      font-size: 16px;
-      font-weight: 900;
-      color: #ffffff;
-      background: #1f3a1c;
+      font-family: var(--font-cute-title);
+      font-size: 17px;
+      color: #052015;
+      background: var(--mint);
       cursor: pointer;
+      box-shadow: 0 6px 18px rgba(18, 226, 150, 0.3);
     }
-    .primary-full.amber { background: #d97706; }
-    .primary-full.purple { background: #7c3aed; }
+    .primary-full.amber { background: #fbbf24; color: #1c1917; box-shadow: 0 6px 18px rgba(251, 191, 36, 0.28); }
+    .primary-full.purple { background: #a78bfa; color: #1e1b4b; box-shadow: 0 6px 18px rgba(167, 139, 250, 0.28); }
 
     .sched-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 14px;
+      padding: 11px 13px;
       border-radius: 16px;
-      background: #f8fafc;
-      border: 1.5px solid #e2e8f0;
+      background: #10261d;
+      border: 1px solid var(--border);
       margin-bottom: 8px;
     }
-    .sched-item.done { opacity: 0.58; text-decoration: line-through; }
-    .sched-meta { font-size: 12px; font-weight: 800; color: #4b6347; }
-    .sched-title { font-size: 15px; font-weight: 900; color: #0f172a; }
+    .sched-item.done { opacity: 0.5; text-decoration: line-through; }
+    .sched-meta { font-size: 12.5px; color: var(--mint); }
+    .sched-title { font-family: var(--font-cute-title); font-size: 16px; color: #ffffff; }
     .sched-actions { display: flex; gap: 6px; }
     .sched-btn {
       border: none;
       border-radius: 10px;
       padding: 7px 10px;
-      font-size: 12px;
-      font-weight: 800;
+      font-family: var(--font-cute-title);
+      font-size: 12.5px;
       cursor: pointer;
-      background: #e2e8f0;
-      color: #1e293b;
     }
-    .sched-btn.ok { background: #d1fae5; color: #065f46; }
-    .sched-btn.del { background: #fee2e2; color: #991b1b; }
+    .sched-btn.ok { background: rgba(18, 226, 150, 0.2); color: var(--mint); }
+    .sched-btn.del { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
 
     .toast {
       position: fixed;
@@ -659,16 +810,17 @@
       left: 50%;
       transform: translateX(-50%);
       z-index: 120;
-      background: #1f2d1f;
-      color: #ffffff;
-      padding: 11px 18px;
+      background: var(--mint);
+      color: #052015;
+      padding: 10px 18px;
       border-radius: 999px;
-      font-size: 14px;
-      font-weight: 800;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+      font-family: var(--font-cute-title);
+      font-size: 14.5px;
+      box-shadow: 0 10px 26px rgba(18, 226, 150, 0.35);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s;
+      white-space: nowrap;
     }
     .toast.show { opacity: 1; }
   </style>
@@ -676,17 +828,30 @@
 <body>
   <div id="toast" class="toast"></div>
 
-  <!-- 가족 비밀번호 잠금 화면 (최초 1회만 입력) -->
+  <!-- 가족 비밀번호 잠금 화면 (최초 1회만 입력: 6679) -->
   <div id="lockScreen" class="lock-screen">
     <div class="lock-card">
-      <img src="./icon.jpg" alt="우리가족" class="lock-icon" />
-      <h1 class="lock-title">오늘의 안부 · 우리가족</h1>
-      <p class="lock-sub">본인 이름을 고르고 가족 비밀번호 4자리를 눌러주세요</p>
+      <div class="lock-orbit">
+        <img src="./avatars/yeseul.jpg" alt="예슬" class="lock-mini-av" />
+        <img src="./icon.jpg" alt="우리가족" class="lock-icon" />
+        <img src="./avatars/bora.jpg" alt="보라" class="lock-mini-av" />
+      </div>
+      <h1 class="lock-title">
+        우리 가족 <span class="accent">오늘의 안부</span><br />
+        <span class="lock-underline">편하게 소통해요</span>
+      </h1>
+      <p class="lock-sub">이름을 고르고 가족 비밀번호 4자리를 눌러주세요</p>
 
       <div class="member-row" id="lockMemberRow">
-        <button class="member-btn active" data-name="예슬">예슬</button>
-        <button class="member-btn" data-name="보라">보라</button>
-        <button class="member-btn" data-name="재권">재권</button>
+        <button class="member-btn active" data-name="예슬">
+          <img src="./avatars/yeseul.jpg" alt="" />예슬
+        </button>
+        <button class="member-btn" data-name="보라">
+          <img src="./avatars/bora.jpg" alt="" />보라
+        </button>
+        <button class="member-btn" data-name="재권">
+          <img src="./avatars/jaekwon.png" alt="" />재권
+        </button>
       </div>
 
       <div class="pin-dots" id="pinDots">
@@ -714,55 +879,69 @@
     </div>
   </div>
 
-  <!-- 메인 가족 보호자 앱 -->
+  <!-- 메인 화면: 다크 에메랄드 풀스크린 채팅 UI -->
   <div class="app-shell">
     <header class="header">
-      <div class="header-top">
-        <div class="brand">
-          <img src="./icon.jpg" alt="우리가족" class="brand-icon" />
-          <div>
-            <div class="brand-title">오늘의 안부 · 우리가족</div>
-            <div class="brand-sub">
-              <span id="liveDot" class="live-dot"></span>
-              <span id="liveLabel">부모님 폰과 실시간 연결 중</span>
-            </div>
-          </div>
+      <div class="header-left">
+        <div class="header-avatar-wrap">
+          <img src="./icon.jpg" alt="부모님" class="header-avatar" />
+          <span id="liveDot" class="header-online-dot"></span>
         </div>
-        <button id="switchUserBtn" class="user-chip">예슬 ▾</button>
+        <div style="min-width:0;">
+          <div class="brand-title">오늘의 안부 · 우리가족</div>
+          <div id="liveLabel" class="brand-status">Online · 부모님 폰 연결됨</div>
+        </div>
       </div>
-
-      <div class="status-pills">
-        <button id="medPill" class="status-pill" type="button">💉 오늘 약/인슐린 대기 중</button>
-        <button id="nextSchedPill" class="status-pill" type="button">📅 일정 확인하기</button>
+      <div class="header-actions">
+        <button id="openSchedTopBtn" class="circle-btn" type="button" title="일정 관리">📅</button>
+        <button id="switchUserBtn" class="user-pill" type="button">
+          <img id="switchUserImg" src="./avatars/yeseul.jpg" alt="" />
+          <span id="switchUserText">예슬</span>
+        </button>
       </div>
     </header>
 
-    <div id="banners" class="banners"></div>
+    <!-- 전화/긴급 호출 중일 때만 뜨는 상단 바 -->
+    <div id="liveCallStrip" class="live-strip hidden"></div>
 
+    <!-- Firebase 규칙 미설정 시 안내 -->
+    <div id="setupStrip" class="setup-strip hidden">
+      <strong>🔧 최초 1회 Firebase 규칙 설정 필요</strong> — Firebase 콘솔 → Firestore Database → <b>규칙(Rules)</b>에 붙여넣고 <b>게시</b>하세요!
+      <pre>rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /families/eldercare-family-k7m9p4x2/{document=**} {
+      allow read, write: if true;
+    }
+  }
+}</pre>
+    </div>
+
+    <!-- 화면 가득 대형 채팅창 (인슐린 · 약 · 택시 · 전화 · SOS · 메시지 전부 이곳에!) -->
     <main id="chatList" class="chat-list">
       <div class="empty-state">
         <div class="big">🌿</div>
-        <p>부모님 앱과 연결 준비 완료!</p>
-        <p>아래 입력창에 메시지를 보내면 부모님 화면에 큰 글씨로 뜨고 음성으로 읽어드려요.</p>
+        <h3>우리가족 안부방 준비 완료!</h3>
+        <p>부모님이 전화·택시·인슐린·음성 메시지를 보내시면<br />이 채팅창에 바로 카드로 도착해요.</p>
       </div>
     </main>
 
+    <!-- 하단 빠른 버튼 + 다크 에메랄드 알약 입력창 -->
     <footer class="composer-wrap">
       <div class="quick-chips">
-        <button class="quick-chip slate" id="openBusyBtn" type="button">💼 일하는 중 (전화 끊기)</button>
+        <button class="quick-chip" id="openBusyBtn" type="button">💼 일하는 중 (전화 끊기)</button>
         <button class="quick-chip amber" id="openTaxiBtn" type="button">🚕 택시 차량번호</button>
-        <button class="quick-chip" id="openSchedBtn" type="button">📅 일정 관리</button>
         <button class="quick-chip purple" id="openAlertBtn" type="button">⏰ 큰 알림 보내기</button>
       </div>
-      <form id="chatForm" class="input-row">
+      <form id="chatForm" class="input-pill">
         <input
           id="msgInput"
           class="msg-input"
           type="text"
-          placeholder="부모님 화면에 보낼 답장 입력..."
+          placeholder="부모님께 보낼 메시지를 적어주세요..."
           autocomplete="off"
         />
-        <button id="sendBtn" class="send-btn" type="submit">보내기</button>
+        <button id="sendBtn" class="send-btn" type="submit">전송</button>
       </form>
     </footer>
   </div>
@@ -771,12 +950,10 @@
   <div id="busySheet" class="sheet-backdrop hidden">
     <div class="sheet">
       <div class="sheet-head">
-        <h2 class="sheet-title">💼 일하는 중 — 전화 끊고 메시지 전달</h2>
+        <h2 class="sheet-title">💼 일하는 중 — 전화 끊고 문자 보내기</h2>
         <button class="sheet-close" data-close="busySheet" type="button">닫기</button>
       </div>
-      <p style="margin:0 0 12px;font-size:13px;color:#475569;font-weight:600;">
-        아래 문구를 누르면 부모님 폰 전화가 즉시 끊기고 큰 글씨 + 음성으로 전달됩니다.
-      </p>
+      <p class="sheet-note">문구를 누르면 부모님 폰 전화가 즉시 끊기고 큰 글씨 + 음성으로 전달됩니다.</p>
       <button class="preset-btn" data-busy="지금 일하는 중이라 이따가 끝나고 전화드릴게요!">🏢 지금 일하는 중이라 이따가 끝나고 전화드릴게요!</button>
       <button class="preset-btn" data-busy="지금 운전 중이라 도착해서 바로 전화드릴게요!">🚗 지금 운전 중이라 도착해서 바로 전화드릴게요!</button>
       <button class="preset-btn" data-busy="잠깐 회의 중이에요. 30분 뒤에 전화드릴게요!">📋 잠깐 회의 중이에요. 30분 뒤에 전화드릴게요!</button>
@@ -793,9 +970,7 @@
         <h2 class="sheet-title">🚕 택시 차량번호 보내기</h2>
         <button class="sheet-close" data-close="taxiSheet" type="button">닫기</button>
       </div>
-      <p style="margin:0 0 10px;font-size:13px;color:#475569;font-weight:600;">
-        입력해서 보내시면 부모님 노란색 택시 화면에 차량번호가 아주 크게 뜨고 음성으로 안내돼요!
-      </p>
+      <p class="sheet-note">보내시면 부모님 노란색 택시 화면에 차량번호가 크게 뜨고 음성으로 안내됩니다!</p>
       <label class="field-label">차량번호</label>
       <input id="taxiPlateInput" class="field-input" type="text" placeholder="예: 12가 3456" />
       <label class="field-label">도착 예정 시간</label>
@@ -812,8 +987,8 @@
         <button class="sheet-close" data-close="schedSheet" type="button">닫기</button>
       </div>
       <div id="schedList"></div>
-      <hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0;" />
-      <h3 style="margin:0 0 6px;font-size:15px;font-weight:900;">새 일정 추가 (부모님 달력에 바로 반영)</h3>
+      <hr style="border:none;border-top:1px solid rgba(18,226,150,0.16);margin:14px 0;" />
+      <h3 style="margin:0 0 6px;font-family:var(--font-cute-title);font-size:17px;font-weight:400;color:#12e296;">새 일정 추가 (부모님 달력에 바로 반영)</h3>
       <label class="field-label">일정 내용</label>
       <input id="schedTitleInput" class="field-input" type="text" placeholder="예: 정형외과 진료" />
       <div style="display:flex;gap:8px;">
@@ -844,9 +1019,7 @@
         <h2 class="sheet-title">⏰ 부모님 화면에 큰 알림 띄우기</h2>
         <button class="sheet-close" data-close="alertSheet" type="button">닫기</button>
       </div>
-      <p style="margin:0 0 12px;font-size:13px;color:#475569;font-weight:600;">
-        앨범 모드를 즉시 깨우고, 부모님 폰 전체 화면에 큰 글씨 + 음성 안내를 띄웁니다.
-      </p>
+      <p class="sheet-note">앨범 모드를 즉시 깨우고, 부모님 폰 전체 화면에 큰 글씨 + 음성 안내를 띄웁니다.</p>
       <button class="preset-btn" data-alert-kind="insulin" data-alert-title="어머니, 인슐린 맞으실 시간이에요!" data-alert-body="맞으신 뒤 아래 확인 버튼을 눌러주세요.">💉 인슐린 시간 알림 보내기</button>
       <button class="preset-btn" data-alert-kind="medicine" data-alert-title="아버지, 약 드실 시간이에요!" data-alert-body="약 드신 뒤 아래 확인 버튼을 눌러주세요.">💊 약 복용 시간 알림 보내기</button>
       <label class="field-label">직접 알림 내용 입력</label>
@@ -863,9 +1036,9 @@
         <button class="sheet-close" data-close="userSheet" type="button">닫기</button>
       </div>
       <div class="member-row" id="switchMemberRow">
-        <button class="member-btn" data-switch="예슬">예슬</button>
-        <button class="member-btn" data-switch="보라">보라</button>
-        <button class="member-btn" data-switch="재권">재권</button>
+        <button class="member-btn" data-switch="예슬"><img src="./avatars/yeseul.jpg" alt="" />예슬</button>
+        <button class="member-btn" data-switch="보라"><img src="./avatars/bora.jpg" alt="" />보라</button>
+        <button class="member-btn" data-switch="재권"><img src="./avatars/jaekwon.png" alt="" />재권</button>
       </div>
     </div>
   </div>
@@ -894,6 +1067,12 @@
       appId: "1:394413976581:web:3991e46dad4404b195c06c",
     };
 
+    const AVATARS = {
+      예슬: "./avatars/yeseul.jpg",
+      보라: "./avatars/bora.jpg",
+      재권: "./avatars/jaekwon.png",
+    };
+
     const FAMILY_ROOM_ID = "eldercare-family-k7m9p4x2";
     const PIN_SALT = "eldercare-pin-v1:";
     const PIN_HASH = "a4a57cc6953804369e9c80dd9df12186485424a4ffd3d778c32d0677ae46eac7";
@@ -905,10 +1084,8 @@
 
     let currentMember = localStorage.getItem(LS_USER) || "예슬";
     let pinBuffer = "";
-    let activeCallData = null;
-    let activeTaxiData = null;
-    let firestorePermissionError = false;
     let currentSchedules = [];
+    let lastChatItems = [];
 
     const $ = (id) => document.getElementById(id);
 
@@ -923,6 +1100,12 @@
     function todayKeyLocal() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function formatDateHeader(ms) {
+      const d = new Date(ms || Date.now());
+      const days = ["일", "월", "화", "수", "목", "금", "토"];
+      return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${days[d.getDay()]})`;
     }
 
     function formatKoTime(ms) {
@@ -940,13 +1123,15 @@
     }
 
     function updateUserUI() {
-      $("switchUserBtn").textContent = `${currentMember} ▾`;
+      $("switchUserText").textContent = currentMember;
+      $("switchUserImg").src = AVATARS[currentMember] || "./icon.jpg";
       document.querySelectorAll("#lockMemberRow .member-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.name === currentMember);
       });
       document.querySelectorAll("#switchMemberRow .member-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.switch === currentMember);
       });
+      if (lastChatItems.length) renderChat(lastChatItems);
     }
 
     function renderPinDots() {
@@ -971,7 +1156,6 @@
       }
     }
 
-    // Lock screen handlers
     document.querySelectorAll("#lockMemberRow .member-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         currentMember = btn.dataset.name;
@@ -999,7 +1183,6 @@
       renderPinDots();
     });
 
-    // Sheets open/close
     function openSheet(id) { $(id).classList.remove("hidden"); }
     function closeSheet(id) { $(id).classList.add("hidden"); }
 
@@ -1013,6 +1196,7 @@
     });
 
     $("switchUserBtn").addEventListener("click", () => openSheet("userSheet"));
+    $("openSchedTopBtn").addEventListener("click", () => openSheet("schedSheet"));
     document.querySelectorAll("#switchMemberRow .member-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         currentMember = btn.dataset.switch;
@@ -1025,127 +1209,56 @@
 
     $("openBusyBtn").addEventListener("click", () => openSheet("busySheet"));
     $("openTaxiBtn").addEventListener("click", () => openSheet("taxiSheet"));
-    $("openSchedBtn").addEventListener("click", () => openSheet("schedSheet"));
-    $("nextSchedPill").addEventListener("click", () => openSheet("schedSheet"));
     $("openAlertBtn").addEventListener("click", () => openSheet("alertSheet"));
     $("schedDateInput").value = todayKeyLocal();
 
-    // Render pinned banners
-    function renderBanners() {
-      const wrap = $("banners");
-      wrap.innerHTML = "";
-
-      if (firestorePermissionError) {
-        const div = document.createElement("div");
-        div.className = "setup-banner";
-        div.innerHTML = `
-          <strong>🔧 최초 1회 Firebase 규칙 설정 필요</strong><br/>
-          Firebase 콘솔 → Firestore Database → <b>규칙(Rules)</b>에 아래 내용을 붙여넣고 <b>게시</b>를 누르면 바로 실시간 연결됩니다!
-          <pre>rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /families/eldercare-family-k7m9p4x2/{document=**} {
-      allow read, write: if true;
-    }
-  }
-}</pre>
-        `;
-        wrap.appendChild(div);
+    function renderLiveCallStrip(data) {
+      const strip = $("liveCallStrip");
+      if (!data || !data.active) {
+        strip.classList.add("hidden");
+        strip.innerHTML = "";
+        return;
       }
+      const isSos = Boolean(data.isEmergency);
+      strip.className = isSos ? "live-strip sos" : "live-strip";
+      strip.innerHTML = "";
 
-      if (activeCallData && activeCallData.active) {
-        const isSos = Boolean(activeCallData.isEmergency);
-        const card = document.createElement("div");
-        card.className = isSos ? "call-banner sos" : "call-banner";
+      const top = document.createElement("div");
+      top.className = "live-strip-top";
+      top.textContent = isSos
+        ? "🚨 긴급 SOS 단체 통화 울리는 중!"
+        : `📞 부모님이 ${data.contactName || "가족"}님께 전화 중!`;
 
-        const title = document.createElement("div");
-        title.className = "banner-title";
-        title.textContent = isSos
-          ? "🚨 부모님 긴급 SOS 단체 통화 호출!"
-          : `📞 부모님이 ${activeCallData.contactName || "가족"}님께 전화 중!`;
-
-        const desc = document.createElement("div");
-        desc.className = "banner-desc";
-        desc.textContent = isSos
-          ? activeCallData.locationAddress
-            ? `📍 현재 위치: ${activeCallData.locationAddress}`
-            : "3명 중 먼저 확인하신 분이 아래 버튼을 눌러 바로 통화를 받아주세요!"
-          : "지금 바로 전화를 받거나, 바쁘시면 전화 끊고 메시지를 보내세요.";
-
-        const actions = document.createElement("div");
-        actions.className = "banner-actions";
-
-        if (activeCallData.familyJoinUrl) {
-          const joinBtn = document.createElement("a");
-          joinBtn.className = "btn-pill btn-white";
-          joinBtn.href = activeCallData.familyJoinUrl;
-          joinBtn.target = "_blank";
-          joinBtn.rel = "noopener";
-          joinBtn.textContent = isSos ? "🚨 긴급 통화 바로 받기" : "📞 전화 바로 받기";
-          actions.appendChild(joinBtn);
-        }
-
-        if (isSos && activeCallData.kakaoMapUrl) {
-          const mapBtn = document.createElement("a");
-          mapBtn.className = "btn-pill btn-dark";
-          mapBtn.href = activeCallData.kakaoMapUrl;
-          mapBtn.target = "_blank";
-          mapBtn.rel = "noopener";
-          mapBtn.textContent = "📍 카카오맵 위치";
-          actions.appendChild(mapBtn);
-        } else {
-          const busyBtn = document.createElement("button");
-          busyBtn.className = "btn-pill btn-dark";
-          busyBtn.type = "button";
-          busyBtn.textContent = "💼 일하는 중 (전화 끊기)";
-          busyBtn.addEventListener("click", () => openSheet("busySheet"));
-          actions.appendChild(busyBtn);
-        }
-
-        card.append(title, desc, actions);
-        wrap.appendChild(card);
+      const btns = document.createElement("div");
+      btns.className = "live-strip-btns";
+      if (data.familyJoinUrl) {
+        const a = document.createElement("a");
+        a.className = "strip-btn mint";
+        a.href = data.familyJoinUrl;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = isSos ? "🚨 긴급 통화 받기" : "📞 바로 받기";
+        btns.appendChild(a);
       }
-
-      if (activeTaxiData && activeTaxiData.active && !activeTaxiData.dispatch) {
-        const card = document.createElement("div");
-        card.className = "taxi-banner";
-
-        const title = document.createElement("div");
-        title.className = "banner-title";
-        title.textContent = `🚕 택시 요청 (${activeTaxiData.destination || "목적지"})`;
-
-        const desc = document.createElement("div");
-        desc.className = "banner-desc";
-        desc.textContent = activeTaxiData.locationAddress
-          ? `📍 ${activeTaxiData.locationAddress}`
-          : "카카오T 배차 후 차량번호를 보내주시면 부모님 화면에 크게 뜹니다.";
-
-        const actions = document.createElement("div");
-        actions.className = "banner-actions";
-
-        if (activeTaxiData.kakaoMapUrl) {
-          const mapBtn = document.createElement("a");
-          mapBtn.className = "btn-pill btn-white";
-          mapBtn.href = activeTaxiData.kakaoMapUrl;
-          mapBtn.target = "_blank";
-          mapBtn.rel = "noopener";
-          mapBtn.textContent = "📍 위치 보기";
-          actions.appendChild(mapBtn);
-        }
-
-        const sendCarBtn = document.createElement("button");
-        sendCarBtn.className = "btn-pill btn-dark";
-        sendCarBtn.type = "button";
-        sendCarBtn.textContent = "🚕 차량번호 보내기";
-        sendCarBtn.addEventListener("click", () => openSheet("taxiSheet"));
-        actions.appendChild(sendCarBtn);
-
-        card.append(title, desc, actions);
-        wrap.appendChild(card);
+      if (isSos && data.kakaoMapUrl) {
+        const map = document.createElement("a");
+        map.className = "strip-btn dark";
+        map.href = data.kakaoMapUrl;
+        map.target = "_blank";
+        map.rel = "noopener";
+        map.textContent = "📍 위치 보기";
+        btns.appendChild(map);
+      } else {
+        const busy = document.createElement("button");
+        busy.className = "strip-btn dark";
+        busy.type = "button";
+        busy.textContent = "💼 일하는 중 (끊기)";
+        busy.addEventListener("click", () => openSheet("busySheet"));
+        btns.appendChild(busy);
       }
+      strip.append(top, btns);
     }
 
-    // Send actions to Firestore
     async function sendFamilyMessage(content, type = "reply", extra = {}) {
       const trimmed = content.trim();
       if (!trimmed) return;
@@ -1194,7 +1307,6 @@ service cloud.firestore {
       }
     }
 
-    // Chat form submit
     $("chatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const input = $("msgInput");
@@ -1203,13 +1315,11 @@ service cloud.firestore {
       input.value = "";
       try {
         await sendFamilyMessage(text, "reply");
-        showToast("부모님 화면에 메시지를 보냈어요!");
-      } catch (err) {
+      } catch {
         showToast("전송 실패: Firebase 규칙 설정을 확인해 주세요");
       }
     });
 
-    // Busy presets & custom
     document.querySelectorAll("[data-busy]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         try {
@@ -1221,6 +1331,7 @@ service cloud.firestore {
         }
       });
     });
+
     $("sendBusyCustomBtn").addEventListener("click", async () => {
       const text = $("busyCustomInput").value.trim();
       if (!text) return;
@@ -1234,7 +1345,6 @@ service cloud.firestore {
       }
     });
 
-    // Taxi dispatch
     $("sendTaxiBtn").addEventListener("click", async () => {
       const plate = $("taxiPlateInput").value.trim();
       const eta = $("taxiEtaInput").value.trim() || "곧 도착 예정";
@@ -1252,7 +1362,6 @@ service cloud.firestore {
       }
     });
 
-    // Remote big alert
     async function sendRemoteAlert(kind, title, body) {
       await setDoc(doc(db, "families", FAMILY_ROOM_ID, "alerts", "active"), {
         active: true,
@@ -1299,20 +1408,13 @@ service cloud.firestore {
       }
     });
 
-    // Schedules render & edit
     function renderSchedules() {
       const list = $("schedList");
       const sorted = [...currentSchedules].sort((a, b) =>
         a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.time || "00:00").localeCompare(b.time || "00:00")
       );
-      const today = todayKeyLocal();
-      const next = sorted.find((s) => !s.done && s.date >= today);
-      $("nextSchedPill").textContent = next
-        ? `📅 ${next.date.slice(5)} ${next.time || ""} ${next.title}`.trim()
-        : "📅 일정 관리하기";
-
       if (sorted.length === 0) {
-        list.innerHTML = '<p style="font-size:14px;color:#64748b;font-weight:700;text-align:center;">등록된 일정이 없어요.</p>';
+        list.innerHTML = '<p style="font-size:14px;color:#9bb8aa;text-align:center;">등록된 일정이 없어요.</p>';
         return;
       }
       list.innerHTML = "";
@@ -1385,98 +1487,204 @@ service cloud.firestore {
       await saveSchedules([...currentSchedules, nextItem]);
     });
 
-    // Chat rendering
+    function buildEventCard(m) {
+      const kind = m.kind || "message";
+      const card = document.createElement("div");
+      card.className = `event-card ${kind}`;
+
+      const head = document.createElement("div");
+      head.className = `event-head ${kind}`;
+      const icons = { call: "📞", sos: "🚨", taxi: "🚕", med: "✅", schedule: "📅" };
+      const titles = {
+        call: "전화 요청",
+        sos: "긴급 SOS 단체 통화",
+        taxi: `택시 요청${m.destination ? ` · ${m.destination}` : ""}`,
+        med: "오늘 약 / 인슐린 완료",
+        schedule: "새 일정 등록",
+      };
+      const badge = document.createElement("span");
+      badge.className = "event-badge";
+      badge.textContent = icons[kind] || "📌";
+      const label = document.createElement("span");
+      label.textContent = titles[kind] || "알림";
+      head.append(badge, label);
+
+      const body = document.createElement("div");
+      body.className = "event-body";
+      body.textContent = m.text || "";
+
+      if (m.locationAddress) {
+        const sub = document.createElement("div");
+        sub.className = "event-sub";
+        sub.textContent = `📍 ${m.locationAddress}`;
+        body.appendChild(sub);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = kind === "call" || kind === "taxi" ? "event-actions" : "event-actions row";
+
+      if (m.callUrl) {
+        const joinBtn = document.createElement("a");
+        joinBtn.className = kind === "sos" ? "event-btn red" : "event-btn mint";
+        joinBtn.href = m.callUrl;
+        joinBtn.target = "_blank";
+        joinBtn.rel = "noopener";
+        joinBtn.textContent = kind === "sos" ? "🚨 긴급 통화 바로 받기" : "📞 전화 바로 받기";
+        actions.appendChild(joinBtn);
+      }
+
+      if (kind === "call") {
+        const busyBtn = document.createElement("button");
+        busyBtn.className = "event-btn ghost";
+        busyBtn.type = "button";
+        busyBtn.textContent = "💼 일하는 중 (전화 끊기)";
+        busyBtn.addEventListener("click", () => openSheet("busySheet"));
+        actions.appendChild(busyBtn);
+      }
+
+      if (kind === "taxi") {
+        const mapRow = document.createElement("div");
+        mapRow.className = "event-actions row";
+        mapRow.style.marginTop = "0";
+        if (m.kakaoMapUrl) {
+          const k = document.createElement("a");
+          k.className = "event-btn ghost";
+          k.href = m.kakaoMapUrl;
+          k.target = "_blank";
+          k.rel = "noopener";
+          k.textContent = "📍 카카오맵";
+          mapRow.appendChild(k);
+        }
+        if (m.googleMapsUrl) {
+          const g = document.createElement("a");
+          g.className = "event-btn ghost";
+          g.href = m.googleMapsUrl;
+          g.target = "_blank";
+          g.rel = "noopener";
+          g.textContent = "🗺️ 구글지도";
+          mapRow.appendChild(g);
+        }
+        if (mapRow.childElementCount > 0) actions.appendChild(mapRow);
+
+        const carBtn = document.createElement("button");
+        carBtn.className = "event-btn amber";
+        carBtn.type = "button";
+        carBtn.textContent = "🚕 차량번호 보내기";
+        carBtn.addEventListener("click", () => openSheet("taxiSheet"));
+        actions.appendChild(carBtn);
+      } else if (kind === "sos" && m.kakaoMapUrl) {
+        const k = document.createElement("a");
+        k.className = "event-btn ghost";
+        k.href = m.kakaoMapUrl;
+        k.target = "_blank";
+        k.rel = "noopener";
+        k.textContent = "📍 위치 보기";
+        actions.appendChild(k);
+      }
+
+      if (actions.childElementCount > 0) body.appendChild(actions);
+      card.append(head, body);
+      return card;
+    }
+
+    function createAvatarNode(sender, isParent) {
+      if (isParent) {
+        const div = document.createElement("div");
+        div.className = "msg-avatar-emoji";
+        div.textContent = "👵";
+        return div;
+      }
+      if (AVATARS[sender]) {
+        const img = document.createElement("img");
+        img.className = "msg-avatar";
+        img.src = AVATARS[sender];
+        img.alt = sender;
+        return img;
+      }
+      const div = document.createElement("div");
+      div.className = "msg-avatar-emoji";
+      div.style.fontSize = "13px";
+      div.textContent = (sender || "가").slice(0, 1);
+      return div;
+    }
+
     function renderChat(items) {
+      lastChatItems = items;
       const list = $("chatList");
       if (!items.length) return;
       list.innerHTML = "";
+
+      let lastDateStr = "";
       for (const m of items) {
+        const dateStr = formatDateHeader(m.createdAtMs);
+        if (dateStr !== lastDateStr) {
+          lastDateStr = dateStr;
+          const div = document.createElement("div");
+          div.className = "date-divider";
+          div.textContent = dateStr;
+          list.appendChild(div);
+        }
+
         const isParent = m.role === "parent";
+        const isMine = !isParent && m.sender === currentMember;
         const row = document.createElement("div");
-        row.className = `msg-row ${isParent ? "parent" : "family"}`;
+        row.className = `msg-row ${isMine ? "mine" : "other"}`;
 
-        const sender = document.createElement("div");
-        sender.className = "msg-sender";
-        sender.textContent = m.sender || (isParent ? "부모님" : "가족");
+        row.appendChild(createAvatarNode(m.sender, isParent));
 
-        const wrap = document.createElement("div");
-        wrap.className = "msg-bubble-wrap";
+        const col = document.createElement("div");
+        col.className = "msg-col";
 
-        const bubble = document.createElement("div");
-        bubble.className = `bubble kind-${m.kind || "message"}`;
-        bubble.textContent = m.text || "";
+        if (!isMine) {
+          const sender = document.createElement("div");
+          sender.className = "msg-sender";
+          sender.textContent = m.sender || (isParent ? "부모님" : "가족");
+          col.appendChild(sender);
+        }
 
-        const links = document.createElement("div");
-        links.className = "bubble-links";
-        if (m.callUrl) {
-          const a = document.createElement("a");
-          a.className = m.kind === "sos" ? "mini-link red" : "mini-link";
-          a.href = m.callUrl;
-          a.target = "_blank";
-          a.rel = "noopener";
-          a.textContent = m.kind === "sos" ? "🚨 긴급 통화 받기" : "📞 통화 받기";
-          links.appendChild(a);
+        const line = document.createElement("div");
+        line.className = "bubble-line";
+
+        const isRichCard =
+          isParent && ["call", "sos", "taxi", "med", "schedule"].includes(m.kind);
+
+        if (isRichCard) {
+          line.appendChild(buildEventCard(m));
+        } else {
+          const bubble = document.createElement("div");
+          bubble.className = "bubble";
+          if (m.kind === "busy") bubble.classList.add("busy-pill");
+          if (m.kind === "taxi" && !isParent) bubble.classList.add("taxi-reply");
+          bubble.textContent = m.text || "";
+          line.appendChild(bubble);
         }
-        if (m.kakaoMapUrl) {
-          const a = document.createElement("a");
-          a.className = "mini-link yellow";
-          a.href = m.kakaoMapUrl;
-          a.target = "_blank";
-          a.rel = "noopener";
-          a.textContent = "📍 카카오맵";
-          links.appendChild(a);
-        }
-        if (m.googleMapsUrl) {
-          const a = document.createElement("a");
-          a.className = "mini-link blue";
-          a.href = m.googleMapsUrl;
-          a.target = "_blank";
-          a.rel = "noopener";
-          a.textContent = "🗺️ 구글지도";
-          links.appendChild(a);
-        }
-        if (m.kind === "taxi" && isParent) {
-          const btn = document.createElement("button");
-          btn.className = "mini-link";
-          btn.type = "button";
-          btn.textContent = "🚕 차량번호 보내기";
-          btn.addEventListener("click", () => openSheet("taxiSheet"));
-          links.appendChild(btn);
-        }
-        if (m.locationAddress) {
-          const addr = document.createElement("div");
-          addr.style.cssText = "font-size:12px;margin-top:6px;opacity:0.85;";
-          addr.textContent = `📍 ${m.locationAddress}`;
-          bubble.appendChild(addr);
-        }
-        if (links.childElementCount > 0) bubble.appendChild(links);
 
         const time = document.createElement("span");
         time.className = "msg-time";
         time.textContent = formatKoTime(m.createdAtMs);
+        line.appendChild(time);
 
-        wrap.append(bubble, time);
-        row.append(sender, wrap);
+        col.appendChild(line);
+        row.appendChild(col);
         list.appendChild(row);
       }
+
       list.scrollTop = list.scrollHeight;
     }
 
     function markConnected() {
-      if (firestorePermissionError) {
-        firestorePermissionError = false;
-        renderBanners();
-      }
+      $("setupStrip").classList.add("hidden");
       $("liveDot").classList.remove("err");
-      $("liveLabel").textContent = "부모님 폰과 실시간 연결됨";
+      $("liveLabel").classList.remove("err");
+      $("liveLabel").textContent = "Online · 부모님 폰 연결됨";
     }
 
     function markPermissionError(err) {
       if (err && (err.code === "permission-denied" || String(err).includes("permission"))) {
-        firestorePermissionError = true;
+        $("setupStrip").classList.remove("hidden");
         $("liveDot").classList.add("err");
+        $("liveLabel").classList.add("err");
         $("liveLabel").textContent = "Firebase 규칙 설정 필요";
-        renderBanners();
       }
     }
 
@@ -1485,11 +1693,10 @@ service cloud.firestore {
       if (listenersStarted) return;
       listenersStarted = true;
 
-      // 1. Chat timeline
       const chatQuery = query(
         collection(db, "families", FAMILY_ROOM_ID, "chat"),
         orderBy("createdAtMs", "desc"),
-        limit(60)
+        limit(80)
       );
       onSnapshot(
         chatQuery,
@@ -1503,49 +1710,15 @@ service cloud.firestore {
         markPermissionError
       );
 
-      // 2. Active call / SOS
       onSnapshot(
         doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
         (snap) => {
           markConnected();
-          activeCallData = snap.exists() ? snap.data() : null;
-          renderBanners();
+          renderLiveCallStrip(snap.exists() ? snap.data() : null);
         },
         markPermissionError
       );
 
-      // 3. Active taxi
-      onSnapshot(
-        doc(db, "families", FAMILY_ROOM_ID, "state", "activeTaxi"),
-        (snap) => {
-          markConnected();
-          activeTaxiData = snap.exists() ? snap.data() : null;
-          renderBanners();
-        },
-        markPermissionError
-      );
-
-      // 4. Today's med/insulin status
-      onSnapshot(
-        doc(db, "families", FAMILY_ROOM_ID, "state", "todayMed"),
-        (snap) => {
-          markConnected();
-          const pill = $("medPill");
-          if (!snap.exists()) return;
-          const data = snap.data();
-          if (data.dateKey === todayKeyLocal()) {
-            const label = data.lastKind === "medicine" ? "💊 오늘 약 완료" : "💉 오늘 인슐린 완료";
-            pill.textContent = `${label} (${formatKoTime(data.lastDoneAtMs)})`;
-            pill.classList.add("done");
-          } else {
-            pill.textContent = "💉 오늘 약/인슐린 대기 중";
-            pill.classList.remove("done");
-          }
-        },
-        markPermissionError
-      );
-
-      // 5. Schedules
       onSnapshot(
         doc(db, "families", FAMILY_ROOM_ID, "schedules", "default"),
         (snap) => {
@@ -1557,7 +1730,6 @@ service cloud.firestore {
       );
     }
 
-    // Boot
     updateUserUI();
     if (localStorage.getItem(LS_UNLOCK) === "1") {
       $("lockScreen").classList.add("hidden");

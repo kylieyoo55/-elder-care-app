@@ -4,8 +4,8 @@
   "description": "부모님 효도앱 실시간 가족 보호자 페이지",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#E4F0DD",
-  "theme_color": "#2F4A2A",
+  "background_color": "#07130E",
+  "theme_color": "#07130E",
   "icons": [
     {
       "src": "./icon.jpg",
