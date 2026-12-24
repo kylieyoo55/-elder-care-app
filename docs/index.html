@@ -958,24 +958,29 @@
     }
 
     /* IN-APP USER-FRIENDLY VOICE CALL OVERLAY */
+    @keyframes callPulse {
+      0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.35), 0 0 0 14px rgba(255, 255, 255, 0.1); }
+      70% { box-shadow: 0 0 0 18px rgba(255, 255, 255, 0), 0 0 0 32px rgba(255, 255, 255, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0), 0 0 0 14px rgba(255, 255, 255, 0.1); }
+    }
     .inapp-call-overlay {
       position: fixed;
       inset: 0;
       z-index: 110;
-      background: linear-gradient(170deg, #1d1b38 0%, #2a2550 55%, #17152e 100%);
+      background: linear-gradient(170deg, #1e2436 0%, #2a314a 55%, #151926 100%);
       color: #ffffff;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: calc(env(safe-area-inset-top, 0px) + 46px) 24px calc(env(safe-area-inset-bottom, 0px) + 38px);
-      transition: background 0.3s ease;
+      padding: calc(env(safe-area-inset-top, 0px) + 52px) 24px calc(env(safe-area-inset-bottom, 0px) + 42px);
+      transition: background 0.35s ease;
     }
     .inapp-call-overlay.sos {
       background: linear-gradient(170deg, #991b1b 0%, #dc2626 55%, #7f1d1d 100%);
     }
     .inapp-call-overlay.connected {
-      background: linear-gradient(170deg, #065f46 0%, #0f9d6b 55%, #064e3b 100%);
+      background: linear-gradient(170deg, #065f46 0%, #0d9468 55%, #064e3b 100%);
     }
     .inapp-call-overlay.hidden { display: none; }
 
@@ -985,17 +990,18 @@
     .inapp-call-badge {
       display: inline-block;
       background: rgba(255, 255, 255, 0.16);
-      border: 1px solid rgba(255, 255, 255, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       padding: 6px 16px;
       border-radius: 999px;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
     }
     .inapp-call-name {
-      font-size: 32px;
+      font-size: 30px;
       font-weight: 900;
       margin: 0;
+      letter-spacing: -0.3px;
     }
     .inapp-call-sub {
       font-size: 15px;
@@ -1003,47 +1009,80 @@
       margin-top: 8px;
     }
     .inapp-call-avatar-ring {
-      width: 156px;
-      height: 156px;
+      width: 136px;
+      height: 136px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.14);
-      border: 4px solid rgba(255, 255, 255, 0.6);
+      border: 4px solid rgba(255, 255, 255, 0.72);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 74px;
-      box-shadow: 0 0 0 18px rgba(255, 255, 255, 0.07);
+      font-size: 64px;
+      animation: callPulse 2.1s infinite;
     }
     .inapp-call-controls {
       width: 100%;
-      max-width: 340px;
+      max-width: 320px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 14px;
       align-items: center;
     }
-    .inapp-hangup-btn {
+    .inapp-ring-row {
       width: 100%;
-      border: none;
-      border-radius: 999px;
-      background: #ef4444;
-      color: #ffffff;
-      padding: 18px;
-      font-size: 20px;
-      font-weight: 900;
-      cursor: pointer;
-      box-shadow: 0 10px 26px rgba(239, 68, 68, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      gap: 24px;
     }
-    .inapp-call-overlay.sos .inapp-hangup-btn {
-      background: #ffffff;
-      color: #b91c1c;
+    .inapp-circle-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .inapp-circle-btn {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      border: none;
+      color: #ffffff;
+      font-size: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+    }
+    .inapp-circle-btn.accept {
+      background: #22c55e;
+      animation: callPulse 1.8s infinite;
+    }
+    .inapp-circle-btn.decline,
+    .inapp-circle-btn.hangup {
+      background: #ef4444;
+    }
+    .inapp-circle-label {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.94);
+    }
+    .inapp-subtle-btn {
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 6px 10px;
     }
     .inapp-map-link {
       color: #ffffff;
-      background: rgba(0, 0, 0, 0.28);
-      padding: 10px 18px;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 9px 16px;
       border-radius: 999px;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
       text-decoration: none;
     }
@@ -1164,24 +1203,42 @@
     <aside id="desktopProfileHost" class="profile-sidebar"></aside>
   </div>
 
-  <!-- 같은 앱 안에서 자연스럽게 열리는 통화 화면 -->
+  <!-- 같은 앱 안에서 진짜 전화처럼 보이는 수신/통화 화면 -->
   <div id="inAppCallOverlay" class="inapp-call-overlay hidden">
     <div class="inapp-call-top">
-      <div id="inAppCallBadge" class="inapp-call-badge">🟢 통화 중 · 00:00</div>
-      <h2 id="inAppCallTitle" class="inapp-call-name">부모님</h2>
-      <p id="inAppCallSub" class="inapp-call-sub">아래 화면에서 마이크 허용이 뜨면 눌러주세요</p>
+      <div id="inAppCallBadge" class="inapp-call-badge">📞 오늘의 안부 보이스톡</div>
+      <h2 id="inAppCallTitle" class="inapp-call-name">어머님 · 아버님</h2>
+      <p id="inAppCallSub" class="inapp-call-sub">전화가 걸려왔어요...</p>
     </div>
-    <div class="inapp-call-avatar-ring" id="inAppCallEmoji" style="width:116px;height:116px;font-size:56px;">👵</div>
+    <div class="inapp-call-avatar-ring" id="inAppCallEmoji">
+      <img src="./avatars/parents.jpg" alt="부모님" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />
+    </div>
     <iframe
       id="callIframe"
       title="가족 음성 통화"
       allow="microphone *; autoplay *; speaker-selection *; camera *"
-      style="width:100%;max-width:340px;height:150px;border-radius:18px;border:1.5px solid rgba(255,255,255,0.25);background:rgba(0,0,0,0.22);"
+      style="display:none;width:100%;max-width:300px;height:64px;border-radius:16px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.1);"
     ></iframe>
-    <div class="inapp-call-controls">
-      <a id="inAppCallFallbackLink" class="inapp-map-link" href="#" target="_blank" rel="noopener" style="background:#FEE500;color:#111827;font-weight:900;font-size:15px;padding:13px 20px;width:100%;text-align:center;text-decoration:none;">🔊 소리 안 나면 여기 눌러 직접 통화하기</a>
+    <div id="inAppRingControls" class="inapp-call-controls hidden">
+      <div class="inapp-ring-row">
+        <div class="inapp-circle-wrap">
+          <button id="inAppDeclineBtn" class="inapp-circle-btn decline" type="button">📵</button>
+          <span class="inapp-circle-label">거절</span>
+        </div>
+        <div class="inapp-circle-wrap">
+          <button id="inAppAcceptBtn" class="inapp-circle-btn accept" type="button">📞</button>
+          <span class="inapp-circle-label">전화 받기</span>
+        </div>
+      </div>
+      <button id="inAppMuteToChatBtn" class="inapp-subtle-btn" type="button">벨만 끄고 채팅방 보기</button>
+    </div>
+    <div id="inAppConnectedControls" class="inapp-call-controls hidden">
       <a id="inAppCallMapLink" class="inapp-map-link hidden" href="#" target="_blank" rel="noopener">📍 부모님 현재 위치 보기</a>
-      <button id="inAppHangupBtn" class="inapp-hangup-btn" type="button">📞 전화 끊기</button>
+      <div class="inapp-circle-wrap">
+        <button id="inAppHangupBtn" class="inapp-circle-btn hangup" type="button">📵</button>
+        <span class="inapp-circle-label">통화 종료</span>
+      </div>
+      <a id="inAppCallFallbackLink" class="inapp-subtle-btn" href="#" target="_blank" rel="noopener" style="text-decoration:underline;">소리가 안 들리면 외부 창으로 연결</a>
     </div>
   </div>
 
@@ -1414,9 +1471,31 @@
       }
     }
 
+    let incomingRingData = null;
+
+    function showIncomingCallScreen(data) {
+      if (!data || inAppCallOpen) return;
+      incomingRingData = data;
+      const isSos = Boolean(data.isEmergency);
+      const overlay = $("inAppCallOverlay");
+      overlay.className = isSos ? "inapp-call-overlay sos ringing" : "inapp-call-overlay ringing";
+      $("inAppCallBadge").textContent = isSos ? "🚨 긴급 SOS 전화" : "📞 오늘의 안부 보이스톡";
+      $("inAppCallTitle").textContent = isSos ? "긴급 호출" : "어머님 · 아버님";
+      $("inAppCallEmoji").innerHTML = isSos
+        ? "🚨"
+        : '<img src="./avatars/parents.jpg" alt="부모님" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />';
+      $("inAppCallSub").textContent = isSos
+        ? "긴급 통화가 걸려왔어요! 바로 받아주세요"
+        : `${data.contactName || "가족"}님에게 전화가 걸려왔어요...`;
+      $("callIframe").style.display = "none";
+      $("inAppRingControls").classList.remove("hidden");
+      $("inAppConnectedControls").classList.add("hidden");
+    }
+
     function openInAppCall(url, title, isSos, roomId, kakaoMapUrl) {
       if (!url) return;
       mutedThisCall = true;
+      incomingRingData = null;
       stopVoiceRingLoop(false);
       inAppCallOpen = true;
       inAppCallRoomId = roomId || null;
@@ -1424,12 +1503,15 @@
 
       const overlay = $("inAppCallOverlay");
       overlay.className = isSos ? "inapp-call-overlay sos connected" : "inapp-call-overlay connected";
-      $("inAppCallTitle").textContent = title || "부모님";
+      $("inAppCallTitle").textContent = title || "어머님 · 아버님";
       $("inAppCallEmoji").innerHTML = isSos
         ? "🚨"
         : '<img src="./avatars/parents.jpg" alt="부모님" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />';
-      $("inAppCallSub").textContent = "통화가 연결되었습니다 · 편하게 말씀하세요";
+      $("inAppCallSub").textContent = "편하게 말씀하세요 · 마이크 허용이 뜨면 눌러주세요";
       $("inAppCallBadge").textContent = isSos ? "🚨 긴급 통화 중 · 00:00" : "🟢 통화 중 · 00:00";
+
+      $("inAppRingControls").classList.add("hidden");
+      $("inAppConnectedControls").classList.remove("hidden");
 
       const mapLink = $("inAppCallMapLink");
       if (kakaoMapUrl) {
@@ -1439,25 +1521,12 @@
         mapLink.classList.add("hidden");
       }
 
-      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
       const iframeEl = $("callIframe");
       const fallbackLink = $("inAppCallFallbackLink");
       if (fallbackLink) fallbackLink.href = url;
-
-      if (isIOS) {
-        if (iframeEl) {
-          iframeEl.src = "about:blank";
-          iframeEl.style.display = "none";
-        }
-        $("inAppCallSub").textContent = "아이폰 통화 창으로 연결됩니다 · 끝나면 [전화 끊기]를 눌러주세요";
-        if (fallbackLink) fallbackLink.textContent = "🔊 통화 창이 안 열렸다면 여기 누르기";
-        window.open(url, "_blank", "noopener");
-      } else {
-        if (iframeEl) {
-          iframeEl.style.display = "block";
-          iframeEl.src = url;
-        }
-        if (fallbackLink) fallbackLink.textContent = "🔊 소리 안 나면 여기 눌러 직접 통화하기";
+      if (iframeEl) {
+        iframeEl.style.display = "block";
+        iframeEl.src = url;
       }
       clearInterval(inAppCallTimer);
       inAppCallTimer = setInterval(() => {
@@ -1519,6 +1588,30 @@
     }
 
     $("inAppHangupBtn").addEventListener("click", () => closeInAppCall(true));
+    $("inAppAcceptBtn").addEventListener("click", () => {
+      const d = incomingRingData || latestActiveCall;
+      if (!d || !d.familyJoinUrl) return;
+      openInAppCall(
+        d.familyJoinUrl,
+        d.isEmergency ? "긴급 단체 통화" : "어머님 · 아버님",
+        Boolean(d.isEmergency),
+        d.roomId,
+        d.kakaoMapUrl
+      );
+    });
+    $("inAppDeclineBtn").addEventListener("click", () => {
+      mutedThisCall = true;
+      incomingRingData = null;
+      stopVoiceRingLoop(false);
+      $("inAppCallOverlay").classList.add("hidden");
+      openSheet("busySheet");
+    });
+    $("inAppMuteToChatBtn").addEventListener("click", () => {
+      mutedThisCall = true;
+      incomingRingData = null;
+      stopVoiceRingLoop(false);
+      $("inAppCallOverlay").classList.add("hidden");
+    });
     $("pushBannerBtn").addEventListener("click", enableWebPushOnThisDevice);
     window.addEventListener("pagehide", () => {
       if (inAppCallOpen) closeInAppCall(true);
@@ -2194,12 +2287,16 @@
       const isConnected = Boolean(data && data.status === "connected");
       const isForMe = Boolean(data && data.active && (isSos || !data.contactId || data.contactId === currentMemberId));
       if (!isForMe || inAppCallOpen) {
-        if (!inAppCallOpen) stopVoiceRingLoop(true);
+        if (!inAppCallOpen) {
+          stopVoiceRingLoop(true);
+          $("inAppCallOverlay").classList.add("hidden");
+        }
         strip.classList.add("hidden");
         strip.innerHTML = "";
         return;
       }
       if (isConnected) {
+        if (!inAppCallOpen) $("inAppCallOverlay").classList.add("hidden");
         stopVoiceRingLoop(false);
         strip.className = isSos ? "live-strip sos" : "live-strip";
         strip.innerHTML = "";
@@ -2231,6 +2328,9 @@
         return;
       }
       startVoiceRingLoop(isSos);
+      if (!mutedThisCall && !inAppCallOpen) {
+        showIncomingCallScreen(data);
+      }
       strip.className = isSos ? "live-strip sos" : "live-strip";
       strip.innerHTML = "";
 
