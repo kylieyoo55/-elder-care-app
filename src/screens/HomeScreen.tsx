@@ -212,6 +212,7 @@ export function HomeScreen() {
   const scheduleRecRef = useRef<Audio.Recording | null>(null);
   const messageRecRef = useRef<Audio.Recording | null>(null);
   const activeCallRoomIdRef = useRef<string | null>(null);
+  const callSecondsRef = useRef<number>(0);
 
   const stopCallRinging = useCallback(() => {
     if (ringIntervalRef.current) {
@@ -220,22 +221,39 @@ export function HomeScreen() {
     }
   }, []);
 
-  const closeCallOverlay = useCallback(() => {
-    callSessionIdRef.current += 1;
-    activeCallRoomIdRef.current = null;
-    stopCallRinging();
-    clearActiveFamilyCall().catch(() => {});
-    setCallRoomUrl(null);
-    setShowCallOverlay(false);
-    setIsEmergencyCall(false);
-    setCallStatus("connecting");
-    setCallSeconds(0);
-    setSosLocationText(null);
-    Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-    }).catch(() => {});
-  }, [stopCallRinging]);
+  const closeCallOverlay = useCallback(
+    (notifyEndedMessage = false) => {
+      const hadRoom = Boolean(activeCallRoomIdRef.current);
+      const durationSec = callSecondsRef.current;
+      callSessionIdRef.current += 1;
+      activeCallRoomIdRef.current = null;
+      callSecondsRef.current = 0;
+      stopCallRinging();
+      clearActiveFamilyCall().catch(() => {});
+      if (notifyEndedMessage && hadRoom) {
+        postFamilyChatMessage({
+          sender: "부모님",
+          role: "parent",
+          kind: "call_ended",
+          text:
+            durationSec > 0
+              ? `📵 통화가 종료되었어요 (${formatCallDuration(durationSec)})`
+              : "📵 부모님이 전화를 끊으셨어요",
+        }).catch(() => {});
+      }
+      setCallRoomUrl(null);
+      setShowCallOverlay(false);
+      setIsEmergencyCall(false);
+      setCallStatus("connecting");
+      setCallSeconds(0);
+      setSosLocationText(null);
+      Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+      }).catch(() => {});
+    },
+    [stopCallRinging]
+  );
 
   const now = new Date();
   const contacts: FamilyContact[] = FAMILY_CONTACTS.map((c) => {
@@ -355,7 +373,13 @@ export function HomeScreen() {
 
   useEffect(() => {
     if (!showCallOverlay || callStatus !== "connected") return;
-    const id = setInterval(() => setCallSeconds((prev) => prev + 1), 1000);
+    const id = setInterval(() => {
+      setCallSeconds((prev) => {
+        const next = prev + 1;
+        callSecondsRef.current = next;
+        return next;
+      });
+    }, 1000);
     return () => clearInterval(id);
   }, [showCallOverlay, callStatus]);
 
@@ -1677,7 +1701,7 @@ export function HomeScreen() {
             ]}
             onPress={() => {
               stopSpeaking().catch(() => {});
-              closeCallOverlay();
+              closeCallOverlay(true);
             }}
           >
             <Text

@@ -116,7 +116,7 @@ export async function logCaregiverEvent(params: {
   return true;
 }
 
-export type FamilyChatKind = "message" | "call" | "sos" | "taxi" | "med" | "schedule" | "reply" | "busy";
+export type FamilyChatKind = "message" | "call" | "call_ended" | "sos" | "taxi" | "med" | "schedule" | "reply" | "busy";
 
 export async function postFamilyChatMessage(params: {
   sender: string;

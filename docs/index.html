@@ -391,6 +391,16 @@
       border-radius: 999px;
       margin: 4px 0;
     }
+    .call-ended-pill {
+      align-self: center;
+      background: rgba(255, 255, 255, 0.72);
+      color: #4b5563;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin: 2px 0;
+    }
 
     .empty-state {
       margin: auto;
@@ -1355,6 +1365,7 @@
     let currentSchedules = [];
     let currentMedRoutines = [];
     let lastChatItems = [];
+    let latestActiveCall = null;
     let swRegistration = null;
     let pushSubscribed = false;
     let voiceRingtoneEnabled = localStorage.getItem(LS_RINGTONE_ON) !== "0";
@@ -1436,6 +1447,7 @@
 
     function closeInAppCall(notifyRemote = true) {
       if (!inAppCallOpen) return;
+      const endedSec = inAppCallSeconds;
       inAppCallOpen = false;
       inAppCallRoomId = null;
       clearInterval(inAppCallTimer);
@@ -1445,17 +1457,27 @@
       stopVoiceRingLoop(true);
 
       if (notifyRemote) {
+        const nowMs = Date.now();
         setDoc(
           doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
           {
             active: false,
             status: "ended",
-            endedAtMs: Date.now(),
+            endedAtMs: nowMs,
             endedBy: currentMemberName(),
             updatedAt: serverTimestamp(),
           },
           { merge: true }
         ).catch(() => {});
+        addDoc(collection(db, "families", FAMILY_ROOM_ID, "chat"), {
+          sender: currentMemberName(),
+          senderId: currentMemberId,
+          role: "family",
+          kind: "call_ended",
+          text: `📵 ${currentMemberName()}님이 통화를 종료했어요 (${formatCallTimer(endedSec)})`,
+          createdAtMs: nowMs,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
       }
       showToast("통화가 종료되었어요");
     }
@@ -2126,6 +2148,8 @@
     $("schedDateInput").value = todayKeyLocal();
 
     function renderLiveCallStrip(data) {
+      latestActiveCall = data || null;
+      if (lastChatItems.length) renderChat(lastChatItems);
       const strip = $("liveCallStrip");
       if (inAppCallOpen && data && (data.active === false || data.status === "ended")) {
         closeInAppCall(false);
@@ -2580,30 +2604,41 @@
       const actions = document.createElement("div");
       actions.className = kind === "call" || kind === "taxi" ? "event-actions" : "event-actions row";
 
-      if (m.callUrl) {
-        const joinBtn = document.createElement("button");
-        joinBtn.type = "button";
-        joinBtn.className = kind === "sos" ? "event-btn red" : "event-btn green";
-        joinBtn.textContent = kind === "sos" ? "🚨 긴급 통화 바로 받기" : "📞 전화 바로 받기";
-        joinBtn.addEventListener("click", () => {
-          openInAppCall(
-            m.callUrl,
-            kind === "sos" ? "긴급 단체 통화" : "부모님과 통화",
-            kind === "sos",
-            null,
-            m.kakaoMapUrl
-          );
-        });
-        actions.appendChild(joinBtn);
-      }
+      const isCallStillActive =
+        Boolean(m.callUrl) &&
+        Boolean(latestActiveCall && latestActiveCall.active && latestActiveCall.familyJoinUrl === m.callUrl);
 
-      if (kind === "call") {
-        const busyBtn = document.createElement("button");
-        busyBtn.className = "event-btn soft";
-        busyBtn.type = "button";
-        busyBtn.textContent = "💼 일하는 중 (전화 끊기)";
-        busyBtn.addEventListener("click", () => openSheet("busySheet"));
-        actions.appendChild(busyBtn);
+      if ((kind === "call" || kind === "sos") && !isCallStillActive) {
+        const endedTag = document.createElement("div");
+        endedTag.style.cssText = "margin-top:8px;padding:7px 10px;border-radius:10px;background:#f1f5f9;color:#64748b;font-size:12.5px;font-weight:800;text-align:center;";
+        endedTag.textContent = "📵 통화 종료됨";
+        actions.appendChild(endedTag);
+      } else {
+        if (m.callUrl) {
+          const joinBtn = document.createElement("button");
+          joinBtn.type = "button";
+          joinBtn.className = kind === "sos" ? "event-btn red" : "event-btn green";
+          joinBtn.textContent = kind === "sos" ? "🚨 긴급 통화 바로 받기" : "📞 전화 바로 받기";
+          joinBtn.addEventListener("click", () => {
+            openInAppCall(
+              m.callUrl,
+              kind === "sos" ? "긴급 단체 통화" : "부모님과 통화",
+              kind === "sos",
+              null,
+              m.kakaoMapUrl
+            );
+          });
+          actions.appendChild(joinBtn);
+        }
+
+        if (kind === "call") {
+          const busyBtn = document.createElement("button");
+          busyBtn.className = "event-btn soft";
+          busyBtn.type = "button";
+          busyBtn.textContent = "💼 일하는 중 (전화 끊기)";
+          busyBtn.addEventListener("click", () => openSheet("busySheet"));
+          actions.appendChild(busyBtn);
+        }
       }
 
       if (kind === "taxi") {
@@ -2696,6 +2731,14 @@
           div.className = "date-divider";
           div.textContent = dateStr;
           list.appendChild(div);
+        }
+
+        if (m.kind === "call_ended") {
+          const pill = document.createElement("div");
+          pill.className = "call-ended-pill";
+          pill.textContent = `${m.text || "📵 통화가 종료되었어요"} · ${formatKoTime(m.createdAtMs)}`;
+          list.appendChild(pill);
+          continue;
         }
 
         const isParent = m.role === "parent";
