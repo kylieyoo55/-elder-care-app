@@ -151,6 +151,7 @@ export async function postFamilyChatMessage(params: {
 
 export async function setActiveFamilyCall(params: {
   isEmergency: boolean;
+  contactId?: string;
   contactName: string;
   familyJoinUrl: string;
   roomId: string;
@@ -163,6 +164,7 @@ export async function setActiveFamilyCall(params: {
     {
       active: true,
       isEmergency: params.isEmergency,
+      contactId: params.contactId ?? (params.isEmergency ? "emergency" : null),
       contactName: params.contactName,
       familyJoinUrl: params.familyJoinUrl,
       roomId: params.roomId,
@@ -376,7 +378,9 @@ export interface StoredPushSubscription {
   memberId?: string;
 }
 
-export async function fetchFamilyPushSubscriptions(): Promise<StoredPushSubscription[]> {
+export async function fetchFamilyPushSubscriptions(
+  targetMemberId?: string
+): Promise<StoredPushSubscription[]> {
   if (!db) return [];
   await ensureSignedIn();
   const snap = await getDocs(collection(db, "families", FAMILY_ROOM_ID, "pushSubs"));
@@ -384,11 +388,14 @@ export async function fetchFamilyPushSubscriptions(): Promise<StoredPushSubscrip
   snap.forEach((d) => {
     const data = d.data() as Record<string, unknown>;
     const keys = data.keys as { p256dh?: string; auth?: string } | undefined;
+    const memberId = typeof data.memberId === "string" ? data.memberId : undefined;
+    if (targetMemberId && memberId && memberId !== targetMemberId) return;
+    if (targetMemberId && !memberId) return;
     if (typeof data.endpoint === "string" && keys?.p256dh && keys?.auth) {
       subs.push({
         endpoint: data.endpoint,
         keys: { p256dh: keys.p256dh, auth: keys.auth },
-        ...(typeof data.memberId === "string" ? { memberId: data.memberId } : {}),
+        ...(memberId ? { memberId } : {}),
       });
     }
   });
@@ -408,6 +415,23 @@ export async function removeExpiredPushSubscriptions(endpoints: string[]): Promi
     }
   });
   await Promise.allSettled(removals);
+}
+
+export async function fetchFamilyExpoPushTokens(targetMemberId?: string): Promise<string[]> {
+  if (!db) return [];
+  await ensureSignedIn();
+  const snap = await getDocs(collection(db, "families", FAMILY_ROOM_ID, "expoPushSubs"));
+  const tokens: string[] = [];
+  snap.forEach((d) => {
+    const data = d.data() as Record<string, unknown>;
+    const token = data?.token;
+    const memberId = typeof data?.memberId === "string" ? data.memberId : undefined;
+    if (targetMemberId && memberId && memberId !== targetMemberId) return;
+    if (typeof token === "string" && token.startsWith("ExponentPushToken")) {
+      tokens.push(token);
+    }
+  });
+  return tokens;
 }
 
 export function subscribeFamilyMemberProfiles(

@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "우리가족 안부방",
+    "slug": "elder-care-family",
+    "owner": "kylieyoo55",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F5F3FB"
+    },
+    "android": {
+      "package": "com.kylieyoo55.eldercarefamily",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#F5F3FB"
+      },
+      "permissions": [
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "POST_NOTIFICATIONS",
+        "VIBRATE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#7360F2",
+          "sounds": [
+            "./assets/cute_ringtone.wav",
+            "./assets/sos_ringtone.wav"
+          ]
+        }
+      ]
+    ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "43d47a8f-6b9f-449c-a0e2-0a53446a51cd"
+      }
+    }
+  }
+}

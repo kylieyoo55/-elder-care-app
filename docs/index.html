@@ -1484,6 +1484,11 @@
       document.querySelectorAll("#lockMemberRow .member-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.id === currentMemberId);
       });
+      try {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: "memberChanged", memberId: currentMemberId }));
+        }
+      } catch {}
     }
 
     // Build reusable Profile + Photo + Sleep Settings UI (mounted in Desktop sidebar or Mobile sheet)
@@ -1874,13 +1879,14 @@
 
     function renderLiveCallStrip(data) {
       const strip = $("liveCallStrip");
-      if (!data || !data.active) {
+      const isSos = Boolean(data && data.isEmergency);
+      const isForMe = Boolean(data && data.active && (isSos || !data.contactId || data.contactId === currentMemberId));
+      if (!isForMe) {
         stopVoiceRingLoop(true);
         strip.classList.add("hidden");
         strip.innerHTML = "";
         return;
       }
-      const isSos = Boolean(data.isEmergency);
       startVoiceRingLoop(isSos);
       strip.className = isSos ? "live-strip sos" : "live-strip";
       strip.innerHTML = "";

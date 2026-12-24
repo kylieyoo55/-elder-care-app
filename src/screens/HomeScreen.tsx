@@ -621,12 +621,14 @@ export function HomeScreen() {
         tag: "eldercare-call",
         urgent: true,
         isCall: true,
+        targetMemberId: contact.id,
       }).catch(() => {});
     };
 
     // 가족 전용 웹페이지(Firestore) + ntfy + 웹 푸시 발송
     setActiveFamilyCall({
       isEmergency: false,
+      contactId: contact.id,
       contactName: contact.name,
       familyJoinUrl: room.familyJoinUrl,
       roomId: room.roomId,
