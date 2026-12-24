@@ -3,6 +3,7 @@ import { Audio } from "expo-av";
 export async function ensureMicPermissionOnce(): Promise<boolean> {
   const current = await Audio.getPermissionsAsync();
   if (current.granted) return true;
+  if (current.canAskAgain === false) return false;
   const requested = await Audio.requestPermissionsAsync();
   return requested.granted;
 }

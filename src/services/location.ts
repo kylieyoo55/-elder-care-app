@@ -8,14 +8,22 @@ export interface LocationInfo {
   kakaoMapUrl: string;
 }
 
+export async function ensureLocationPermissionOnce(): Promise<boolean> {
+  const current = await Location.getForegroundPermissionsAsync();
+  if (current.granted) return true;
+  if (current.canAskAgain === false) return false;
+  const requested = await Location.requestForegroundPermissionsAsync();
+  return requested.granted;
+}
+
 /**
- * Requests foreground location permission and returns the current coordinates,
- * a readable Korean address (falling back to numeric coordinates), and map URLs.
+ * Requests foreground location permission once (if not yet granted) and returns the current
+ * coordinates, a readable Korean address (falling back to numeric coordinates), and map URLs.
  */
 export async function getCurrentLocationInfo(): Promise<LocationInfo | null> {
   try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== "granted") {
+    const granted = await ensureLocationPermissionOnce();
+    if (!granted) {
       return null;
     }
 

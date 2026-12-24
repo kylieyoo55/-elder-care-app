@@ -54,7 +54,7 @@ export async function loadLocalAlbumPhotos(): Promise<{
   try {
     const currentPerm = await MediaLibrary.getPermissionsAsync();
     let granted = currentPerm.granted;
-    if (!granted) {
+    if (!granted && currentPerm.canAskAgain !== false) {
       const requested = await MediaLibrary.requestPermissionsAsync();
       granted = requested.granted;
     }
