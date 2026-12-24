@@ -21,20 +21,6 @@ import { CalendarModal } from "../components/CalendarModal";
 import { MedicationModal } from "../components/MedicationModal";
 import { FAMILY_CONTACTS } from "../config/family";
 import {
-  DiscordReply,
-  fetchLatestFamilyReply,
-  isDiscordConfigured,
-  isDiscordReplyConfigured,
-  notifyDiscordCallRequest,
-  notifyDiscordMedDone,
-  notifyDiscordScheduleAdded,
-  notifyDiscordSos,
-  notifyDiscordTaxiRequest,
-  notifyDiscordVoiceMessage,
-  parseTaxiDispatchMessage,
-  TaxiDispatchInfo,
-} from "../services/discord";
-import {
   AudioMode,
   isElevenLabsConfigured,
   loadAudioMode,
@@ -114,6 +100,20 @@ const SOS_COLORS: GradientColors = ["#FF6B6B", "#D81F1F"];
 
 type MedKind = "insulin" | "medicine";
 
+interface FamilyReply {
+  id: string;
+  authorName: string;
+  content: string;
+  timestamp: string;
+}
+
+interface TaxiDispatchInfo {
+  plate: string;
+  eta: string | null;
+  raw: string;
+  sender: string;
+}
+
 interface ActiveAlert {
   badge: string;
   title: string;
@@ -168,7 +168,7 @@ export function HomeScreen() {
   const [msgSending, setMsgSending] = useState(false);
   const [medRecording, setMedRecording] = useState<Audio.Recording | null>(null);
   const [medProcessing, setMedProcessing] = useState(false);
-  const [latestReply, setLatestReply] = useState<DiscordReply | null>(null);
+  const [latestReply, setLatestReply] = useState<FamilyReply | null>(null);
   const [showReplyPopup, setShowReplyPopup] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const lastSeenReplyIdRef = useRef<string | null>(null);
@@ -376,7 +376,7 @@ export function HomeScreen() {
   }, [showCallOverlay, callStatus, closeCallOverlay]);
 
   const handleBusyReplyDuringCall = useCallback(
-    (reply: DiscordReply) => {
+    (reply: FamilyReply) => {
       if (reply.id === lastBusyReplyIdRef.current) return;
       lastBusyReplyIdRef.current = reply.id;
       lastSeenReplyIdRef.current = reply.id;
@@ -392,38 +392,6 @@ export function HomeScreen() {
     },
     [closeCallOverlay, speak]
   );
-
-  // 전화 연결 대기 중 단체톡(#일반)에 답장이 오면 3초 안에 즉시 전화 종료 + 메시지 표시
-  useEffect(() => {
-    if (
-      !showCallOverlay ||
-      callStatus !== "connecting" ||
-      isEmergencyCall ||
-      !isDiscordReplyConfigured
-    ) {
-      return;
-    }
-    let cancelled = false;
-    const checkGroupReply = () => {
-      fetchLatestFamilyReply()
-        .then((reply) => {
-          if (
-            reply &&
-            !cancelled &&
-            reply.id !== lastSeenReplyIdRef.current &&
-            Date.parse(reply.timestamp) > callStartedAtRef.current
-          ) {
-            handleBusyReplyDuringCall(reply);
-          }
-        })
-        .catch(() => {});
-    };
-    const id = setInterval(checkGroupReply, 3000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [showCallOverlay, callStatus, isEmergencyCall, handleBusyReplyDuringCall]);
 
   useEffect(() => {
     if (!showMedDone) return;
@@ -448,23 +416,7 @@ export function HomeScreen() {
   }, [toast]);
 
   const handleIncomingReply = useCallback(
-    (reply: DiscordReply) => {
-      const dispatch = parseTaxiDispatchMessage(reply.content, reply.authorName);
-      if (dispatch) {
-        if (reply.id !== lastSeenReplyIdRef.current) {
-          lastSeenReplyIdRef.current = reply.id;
-          AsyncStorage.setItem(LAST_REPLY_ID_KEY, reply.id).catch(() => {});
-          setTaxiDispatch(dispatch);
-          setIsAlbumMode(false);
-          setShowReplyPopup(false);
-          setTaxiStep("status");
-          speak(
-            `택시가 배차되었어요. 차량번호 ${dispatch.plate}, ${dispatch.eta ?? "곧 도착 예정입니다"}.`
-          );
-        }
-        return;
-      }
-
+    (reply: FamilyReply) => {
       if (
         isRingingSingleCallRef.current &&
         reply.id !== lastSeenReplyIdRef.current &&
@@ -504,25 +456,6 @@ export function HomeScreen() {
       AsyncStorage.setItem(MEMBER_PROFILES_KEY, JSON.stringify(profiles)).catch(() => {});
     });
   }, []);
-
-  // 디스코드 가족방 답장 8초 간격 폴링
-  useEffect(() => {
-    if (!isDiscordReplyConfigured) return;
-    let cancelled = false;
-    const check = () => {
-      fetchLatestFamilyReply()
-        .then((reply) => {
-          if (reply && !cancelled) handleIncomingReply(reply);
-        })
-        .catch(() => {});
-    };
-    check();
-    const id = setInterval(check, 8000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [handleIncomingReply]);
 
   // 보호자 가족방(Firebase Firestore) 실시간 답장 · 바쁨 전화 종료 · 택시 배차 · 원격 알림 수신
   useEffect(() => {
@@ -651,7 +584,6 @@ export function HomeScreen() {
 
     if (contact.phone) {
       setCallRoomUrl(null);
-      notifyDiscordCallRequest(contact.name, undefined, 1).catch(() => {});
       notifyNtfyCallRing(contact.name, undefined, 1).catch(() => {});
       logCaregiverEvent({
         title: `📞 ${contact.name}에게 전화`,
@@ -692,7 +624,7 @@ export function HomeScreen() {
       }).catch(() => {});
     };
 
-    // 가족 전용 웹페이지(Firestore) + 단체톡(#일반) + ntfy 큰 알람소리(Priority 5) 동시 발송
+    // 가족 전용 웹페이지(Firestore) + ntfy + 웹 푸시 발송
     setActiveFamilyCall({
       isEmergency: false,
       contactName: contact.name,
@@ -706,7 +638,6 @@ export function HomeScreen() {
       text: `📞 ${contact.name}님에게 전화를 걸고 있어요`,
       callUrl: room.familyJoinUrl,
     }).catch(() => {});
-    notifyDiscordCallRequest(contact.name, room.familyJoinUrl, 1).catch(() => {});
     sendCallNtfy(1);
     logCaregiverEvent({
       title: `📞 ${contact.name}에게 무료 통화 요청`,
@@ -721,11 +652,7 @@ export function HomeScreen() {
         stopCallRinging();
         return;
       }
-      // ntfy 큰 알람소리 5초마다 반복 + 디스코드 단체톡도 2회마다 재알림
       sendCallNtfy(ringCount);
-      if (!isNtfyConfigured || ringCount % 2 === 1) {
-        notifyDiscordCallRequest(contact.name, room.familyJoinUrl, ringCount).catch(() => {});
-      }
     }, 5000);
   };
 
@@ -809,7 +736,6 @@ export function HomeScreen() {
     for (const member of FAMILY_CONTACTS) {
       if (member.ntfyTopic) notifyNtfyQuietInfo(medTitle, medText, member.ntfyTopic).catch(() => {});
     }
-    notifyDiscordMedDone(kind).catch(() => {});
     speakFull(
       kind === "insulin"
         ? `잘하셨어요! 가족에게 ${detail} 맞으셨다고 알렸어요.`
@@ -856,7 +782,6 @@ export function HomeScreen() {
           tag: "eldercare-taxi",
           urgent: false,
         }),
-        notifyDiscordTaxiRequest(dest, loc),
         notifyNtfyTaxiRequest(dest, loc),
         ...FAMILY_CONTACTS.filter((m) => m.ntfyTopic).map((m) =>
           notifyNtfyTaxiRequest(dest, loc, m.ntfyTopic)
@@ -946,7 +871,6 @@ export function HomeScreen() {
         callUrl: room.familyJoinUrl,
         location: loc,
       }),
-      notifyDiscordSos(loc, room.familyJoinUrl),
       Promise.resolve().then(() => sendSosNtfyAll(1)),
       logCaregiverEvent({
         title: "🚨 긴급 SOS 단체 통화 호출",
@@ -1015,7 +939,6 @@ export function HomeScreen() {
             notifyNtfyQuietInfo("📅 새 일정 등록", `${whenLabel} · ${created.title}`, member.ntfyTopic).catch(() => {});
           }
         }
-        notifyDiscordScheduleAdded(whenLabel, created.title, text).catch(() => {});
         logCaregiverEvent({
           title: "📅 새 일정 등록",
           detail: `"${text}" → ${whenLabel} ${created.title}`,
@@ -1092,7 +1015,6 @@ export function HomeScreen() {
           ...FAMILY_CONTACTS.filter((m) => m.ntfyTopic).map((m) =>
             notifyNtfyVoiceMessage(text, m.ntfyTopic)
           ),
-          notifyDiscordVoiceMessage(text),
           logCaregiverEvent({
             title: "💬 부모님 음성 메시지",
             detail: text,
@@ -1664,8 +1586,8 @@ export function HomeScreen() {
                     ? "예슬 · 보라 · 재권 중 먼저 받는 가족과\n바로 통화가 연결됩니다"
                     : callRoomUrl
                       ? `${activeContact?.name ?? "가족"}님이 전화를 받을 때까지 기다려 주세요`
-                      : isDiscordConfigured
-                        ? "디스코드 가족방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
+                      : isFirebaseConfigured
+                        ? "가족 대화방에 통화 요청을 보냈어요\n잠시 후 전화가 올 거예요"
                         : "가족에게 연락 요청을 보냈어요"}
             </Text>
             {isEmergencyCall && sosLocationText ? (
@@ -1839,9 +1761,9 @@ export function HomeScreen() {
                   </Text>
                   <View style={styles.discordBadge}>
                     <Text style={styles.discordBadgeText}>
-                      {isDiscordConfigured
-                        ? "디스코드 가족방에 위치 전송됨"
-                        : "디스코드 웹훅 미설정"}
+                      {isFirebaseConfigured
+                        ? "가족 대화방에 위치 전송됨"
+                        : "가족 대화방 미연결"}
                     </Text>
                   </View>
                 </>

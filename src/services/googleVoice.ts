@@ -1,7 +1,11 @@
 import * as FileSystem from "expo-file-system";
 
 export function getGoogleVoiceApiKey(): string {
-  return process.env.EXPO_PUBLIC_GOOGLE_VOICE_API_KEY?.trim() ?? "";
+  return (
+    process.env.EXPO_PUBLIC_GOOGLE_VOICE_API_KEY?.trim() ||
+    process.env.EXPO_PUBLIC_GOOGLE_API_KEY?.trim() ||
+    ""
+  );
 }
 
 export const isGoogleVoiceConfigured = Boolean(getGoogleVoiceApiKey());
@@ -60,7 +64,7 @@ export async function transcribeWithGemini(audioUri: string): Promise<string> {
   });
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${encodeURIComponent(
       apiKey
     )}`,
     {

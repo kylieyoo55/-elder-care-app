@@ -2,11 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Updates from "expo-updates";
 import {
-  isDiscordConfigured,
-  isDiscordReplyConfigured,
-  sendDiscordAlert,
-} from "../services/discord";
-import {
   activeVoiceProviderLabel,
   AudioMode,
   loadAudioMode,
@@ -17,6 +12,7 @@ import {
 import { isFirebaseConfigured } from "../services/firebase";
 import { loadLocalAlbumPhotos } from "../services/localAlbum";
 import { isNtfyConfigured, sendNtfyAlert } from "../services/ntfy";
+import { isWebPushConfigured, sendWebPushToFamily } from "../services/webPush";
 
 interface SettingsScreenProps {
   audioMode?: AudioMode;
@@ -52,7 +48,7 @@ const AUDIO_MODE_OPTIONS: Array<{
 
 export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: SettingsScreenProps) {
   const [testingVoice, setTestingVoice] = useState(false);
-  const [testingDiscord, setTestingDiscord] = useState(false);
+  const [testingWebPush, setTestingWebPush] = useState(false);
   const [testingNtfy, setTestingNtfy] = useState(false);
   const [albumStatus, setAlbumStatus] = useState("확인 중...");
   const [refreshingAlbum, setRefreshingAlbum] = useState(false);
@@ -148,24 +144,30 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
     }
   };
 
-  const handleTestDiscord = async () => {
-    if (!isDiscordConfigured) {
-      Alert.alert("Discord 테스트", "EXPO_PUBLIC_DISCORD_WEBHOOK_URL이 설정되지 않았습니다.");
+  const handleTestWebPush = async () => {
+    if (!isWebPushConfigured) {
+      Alert.alert("웹 푸시 테스트", "EXPO_PUBLIC_WEB_PUSH_URL이 설정되지 않았습니다.");
       return;
     }
-    setTestingDiscord(true);
+    setTestingWebPush(true);
     try {
-      await sendDiscordAlert({
-        title: "🔔 Discord 알림 연결 테스트",
-        description: "오늘의 안부 효도앱에서 디스코드 가족방 알림이 정상적으로 연결되었습니다!",
-        color: 0x3b82f6,
+      const ok = await sendWebPushToFamily({
+        title: "🔔 우리가족 웹 푸시 연결 테스트",
+        body: "ntfy 없이도 가족 대화방 푸시 알림이 정상 작동합니다!",
+        tag: "eldercare-test",
+        urgent: false,
       });
-      Alert.alert("Discord 테스트", "가족방으로 테스트 알림을 보냈습니다!");
+      Alert.alert(
+        "웹 푸시 테스트",
+        ok
+          ? "가족 웹앱 알림을 켠 폰으로 테스트 푸시를 보냈습니다!"
+          : "아직 가족 웹앱에서 '푸시 알림 켜기'를 누른 폰이 없거나 전송에 실패했습니다."
+      );
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Discord 테스트 전송에 실패했습니다.";
-      Alert.alert("Discord 테스트", message);
+      const message = error instanceof Error ? error.message : "웹 푸시 테스트 전송에 실패했습니다.";
+      Alert.alert("웹 푸시 테스트", message);
     } finally {
-      setTestingDiscord(false);
+      setTestingWebPush(false);
     }
   };
 
@@ -212,10 +214,7 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
           음성 엔진: {activeVoiceProviderLabel}
         </Text>
         <Text style={styles.statusRow}>
-          Discord 가족방 알림: {isDiscordConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
-        </Text>
-        <Text style={styles.statusRow}>
-          Discord 답장 수신(봇): {isDiscordReplyConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
+          웹 푸시 알림: {isWebPushConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
         </Text>
         <Text style={styles.statusRow}>
           ntfy 긴급 벨소리: {isNtfyConfigured ? "연결됨" : "미설정 (.env 확인 필요)"}
@@ -244,12 +243,12 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
       </TouchableOpacity>
 
       <TouchableOpacity
-        style={[styles.discordBtn, testingDiscord && styles.disabledBtn]}
-        onPress={handleTestDiscord}
-        disabled={testingDiscord}
+        style={[styles.discordBtn, testingWebPush && styles.disabledBtn]}
+        onPress={handleTestWebPush}
+        disabled={testingWebPush}
       >
         <Text style={styles.testBtnText}>
-          {testingDiscord ? "전송 중..." : "Discord 테스트 알림 보내기"}
+          {testingWebPush ? "전송 중..." : "웹 푸시 테스트 알림 보내기"}
         </Text>
       </TouchableOpacity>
 
