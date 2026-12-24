@@ -206,6 +206,10 @@ export function HomeScreen() {
   const lastBusyReplyIdRef = useRef<string | null>(null);
   const isRingingSingleCallRef = useRef<boolean>(false);
   const callSessionIdRef = useRef<number>(0);
+  const scheduleHoldActiveRef = useRef<boolean>(false);
+  const messageHoldActiveRef = useRef<boolean>(false);
+  const scheduleRecRef = useRef<Audio.Recording | null>(null);
+  const messageRecRef = useRef<Audio.Recording | null>(null);
 
   const stopCallRinging = useCallback(() => {
     if (ringIntervalRef.current) {
@@ -898,159 +902,190 @@ export function HomeScreen() {
     }, 5000);
   };
 
-  // 🎤 말로 일정 올리기: 짧은 안내 완료 후 녹음 → ElevenLabs STT → 자동 분석 → 달력에 등록
-  const handleVoiceSchedule = async () => {
+  // 🎤 누르고 말하기 (일정 올리기): 누르는 동안 녹음 → 손 떼면 Gemini 음성인식 → 달력 등록
+  const handleVoiceSchedulePressIn = async () => {
     resetInactivityTimer();
     if (
+      scheduleHoldActiveRef.current ||
       processing ||
       msgSending ||
       Boolean(msgRecording) ||
       Boolean(medRecording) ||
       medProcessing ||
       promptingMode !== "none"
-    )
-      return;
-
-    if (recording) {
-      setProcessing(true);
-      try {
-        const { uri } = await stopVoiceRecording(recording);
-        setRecording(null);
-        if (!isElevenLabsConfigured) {
-          throw new Error("음성 인식 설정(ElevenLabs API 키)이 필요합니다.");
-        }
-        const text = await transcribeWithElevenLabs(uri);
-        if (!text) throw new Error("목소리를 알아듣지 못했어요. 다시 한 번 말씀해 주세요.");
-
-        const parsed = parseVoiceSchedule(text);
-        const created = addEvent(parsed);
-        const whenLabel = `${formatDateKo(created.date)}${created.time ? ` ${formatTimeShort(created.time)}` : ""}`;
-        setFocusDate(created.date);
-        setShowCalendar(true);
-        setToast(`✅ ${whenLabel} "${created.title}" 일정에 올렸어요`);
-        speakFull(`${formatDateKo(created.date)} ${formatTimeSpoken(created.time)} ${created.title}, 일정에 올렸어요.`);
-        postFamilyChatMessage({
-          sender: "부모님",
-          role: "parent",
-          kind: "schedule",
-          text: `📅 새 일정: ${whenLabel} · ${created.title}`,
-        }).catch(() => {});
-        notifyNtfyQuietInfo("📅 새 일정 등록", `${whenLabel} · ${created.title}`).catch(() => {});
-        for (const member of FAMILY_CONTACTS) {
-          if (member.ntfyTopic) {
-            notifyNtfyQuietInfo("📅 새 일정 등록", `${whenLabel} · ${created.title}`, member.ntfyTopic).catch(() => {});
-          }
-        }
-        logCaregiverEvent({
-          title: "📅 새 일정 등록",
-          detail: `"${text}" → ${whenLabel} ${created.title}`,
-          type: "info",
-        }).catch(() => {});
-      } catch (error) {
-        setRecording(null);
-        Alert.alert("일정 올리기", error instanceof Error ? error.message : "일정을 만들지 못했어요.");
-      } finally {
-        setProcessing(false);
-      }
+    ) {
       return;
     }
 
+    scheduleHoldActiveRef.current = true;
     try {
       await stopSpeaking();
-      if ((audioMode === "short" || audioMode === "full") && isElevenLabsConfigured) {
-        setPromptingMode("schedule");
-        try {
-          await speakWithElevenLabs("일정을 말씀해 주세요.", { waitForFinish: true });
-        } catch {
-          // 안내 실패 시에도 녹음은 바로 시작
-        } finally {
-          setPromptingMode("none");
-        }
-      }
       const rec = await startVoiceRecording();
+      if (!scheduleHoldActiveRef.current) {
+        await stopVoiceRecording(rec).catch(() => {});
+        return;
+      }
+      scheduleRecRef.current = rec;
       setRecording(rec);
     } catch (error) {
-      setPromptingMode("none");
+      scheduleHoldActiveRef.current = false;
+      scheduleRecRef.current = null;
+      setRecording(null);
       Alert.alert("마이크 오류", error instanceof Error ? error.message : "녹음을 시작할 수 없어요.");
     }
   };
 
-  // 💬 말로 가족에게 메시지 보내기: 짧은 안내 완료 후 녹음 → ElevenLabs STT → 디스코드 가족방 자동 전송
-  const handleVoiceMessage = async () => {
+  const handleVoiceSchedulePressOut = async () => {
+    scheduleHoldActiveRef.current = false;
+    const rec = scheduleRecRef.current;
+    if (!rec) return;
+    scheduleRecRef.current = null;
+    setRecording(null);
+    setProcessing(true);
+
+    try {
+      const { uri, durationMillis } = await stopVoiceRecording(rec);
+      if (durationMillis > 0 && durationMillis < 450) {
+        setToast("🎤 버튼을 꾹 누른 채로 말씀해 주세요!");
+        return;
+      }
+      if (!isElevenLabsConfigured) {
+        throw new Error("음성 인식 설정(API 키)이 필요합니다.");
+      }
+      const text = await transcribeWithElevenLabs(uri);
+      if (!text) throw new Error("목소리를 알아듣지 못했어요. 버튼을 누른 채 다시 말씀해 주세요.");
+
+      const parsed = parseVoiceSchedule(text);
+      const created = addEvent(parsed);
+      const whenLabel = `${formatDateKo(created.date)}${created.time ? ` ${formatTimeShort(created.time)}` : ""}`;
+      setFocusDate(created.date);
+      setShowCalendar(true);
+      setToast(`✅ ${whenLabel} "${created.title}" 일정에 올렸어요`);
+      speakFull(`${formatDateKo(created.date)} ${formatTimeSpoken(created.time)} ${created.title}, 일정에 올렸어요.`);
+      postFamilyChatMessage({
+        sender: "부모님",
+        role: "parent",
+        kind: "schedule",
+        text: `📅 새 일정: ${whenLabel} · ${created.title}`,
+      }).catch(() => {});
+      notifyNtfyQuietInfo("📅 새 일정 등록", `${whenLabel} · ${created.title}`).catch(() => {});
+      for (const member of FAMILY_CONTACTS) {
+        if (member.ntfyTopic) {
+          notifyNtfyQuietInfo("📅 새 일정 등록", `${whenLabel} · ${created.title}`, member.ntfyTopic).catch(() => {});
+        }
+      }
+      logCaregiverEvent({
+        title: "📅 새 일정 등록",
+        detail: `"${text}" → ${whenLabel} ${created.title}`,
+        type: "info",
+      }).catch(() => {});
+    } catch (error) {
+      Alert.alert("일정 올리기", error instanceof Error ? error.message : "일정을 만들지 못했어요.");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  // 달력 모달 안에서는 기존 터치 토글도 그대로 지원
+  const handleVoiceSchedule = () => {
+    if (recording) {
+      handleVoiceSchedulePressOut();
+    } else {
+      handleVoiceSchedulePressIn();
+    }
+  };
+
+  // 💬 누르고 말하기 (가족에게 메시지 보내기): 누르는 동안 녹음 → 손 떼면 즉시 전송
+  const handleVoiceMessagePressIn = async () => {
     resetInactivityTimer();
     if (
+      messageHoldActiveRef.current ||
       msgSending ||
       Boolean(recording) ||
       processing ||
       Boolean(medRecording) ||
       medProcessing ||
       promptingMode !== "none"
-    )
-      return;
-
-    if (msgRecording) {
-      setMsgSending(true);
-      try {
-        const { uri } = await stopVoiceRecording(msgRecording);
-        setMsgRecording(null);
-        if (!isElevenLabsConfigured) {
-          throw new Error("음성 인식 설정(ElevenLabs API 키)이 필요합니다.");
-        }
-        const text = await transcribeWithElevenLabs(uri);
-        if (!text) throw new Error("목소리를 알아듣지 못했어요. 다시 한 번 말씀해 주세요.");
-
-        await Promise.allSettled([
-          postFamilyChatMessage({
-            sender: "부모님",
-            role: "parent",
-            kind: "message",
-            text,
-          }),
-          sendWebPushToFamily({
-            title: "💬 부모님 음성 메시지",
-            body: text,
-            url: CAREGIVER_WEB_URL,
-            tag: "eldercare-msg",
-            urgent: false,
-          }),
-          notifyNtfyVoiceMessage(text),
-          ...FAMILY_CONTACTS.filter((m) => m.ntfyTopic).map((m) =>
-            notifyNtfyVoiceMessage(text, m.ntfyTopic)
-          ),
-          logCaregiverEvent({
-            title: "💬 부모님 음성 메시지",
-            detail: text,
-            type: "info",
-          }),
-        ]);
-        setToast(`💬 가족에게 보냈어요: "${text}"`);
-        speakFull("가족에게 메시지를 잘 보냈어요.");
-      } catch (error) {
-        setMsgRecording(null);
-        Alert.alert("메시지 보내기", error instanceof Error ? error.message : "메시지를 보내지 못했어요.");
-      } finally {
-        setMsgSending(false);
-      }
+    ) {
       return;
     }
 
+    messageHoldActiveRef.current = true;
     try {
       await stopSpeaking();
-      if ((audioMode === "short" || audioMode === "full") && isElevenLabsConfigured) {
-        setPromptingMode("message");
-        try {
-          await speakWithElevenLabs("보낼 말씀을 해주세요.", { waitForFinish: true });
-        } catch {
-          // 안내 실패 시에도 녹음은 바로 시작
-        } finally {
-          setPromptingMode("none");
-        }
-      }
       const rec = await startVoiceRecording();
+      if (!messageHoldActiveRef.current) {
+        await stopVoiceRecording(rec).catch(() => {});
+        return;
+      }
+      messageRecRef.current = rec;
       setMsgRecording(rec);
     } catch (error) {
-      setPromptingMode("none");
+      messageHoldActiveRef.current = false;
+      messageRecRef.current = null;
+      setMsgRecording(null);
       Alert.alert("마이크 오류", error instanceof Error ? error.message : "녹음을 시작할 수 없어요.");
+    }
+  };
+
+  const handleVoiceMessagePressOut = async () => {
+    messageHoldActiveRef.current = false;
+    const rec = messageRecRef.current;
+    if (!rec) return;
+    messageRecRef.current = null;
+    setMsgRecording(null);
+    setMsgSending(true);
+
+    try {
+      const { uri, durationMillis } = await stopVoiceRecording(rec);
+      if (durationMillis > 0 && durationMillis < 450) {
+        setToast("💬 버튼을 꾹 누른 채로 말씀해 주세요!");
+        return;
+      }
+      if (!isElevenLabsConfigured) {
+        throw new Error("음성 인식 설정(API 키)이 필요합니다.");
+      }
+      const text = await transcribeWithElevenLabs(uri);
+      if (!text) throw new Error("목소리를 알아듣지 못했어요. 버튼을 누른 채 다시 말씀해 주세요.");
+
+      await Promise.allSettled([
+        postFamilyChatMessage({
+          sender: "부모님",
+          role: "parent",
+          kind: "message",
+          text,
+        }),
+        sendWebPushToFamily({
+          title: "💬 부모님 음성 메시지",
+          body: text,
+          url: CAREGIVER_WEB_URL,
+          tag: "eldercare-msg",
+          urgent: false,
+        }),
+        notifyNtfyVoiceMessage(text),
+        ...FAMILY_CONTACTS.filter((m) => m.ntfyTopic).map((m) =>
+          notifyNtfyVoiceMessage(text, m.ntfyTopic)
+        ),
+        logCaregiverEvent({
+          title: "💬 부모님 음성 메시지",
+          detail: text,
+          type: "info",
+        }),
+      ]);
+      setToast(`💬 가족에게 보냈어요: "${text}"`);
+      speakFull("가족에게 메시지를 잘 보냈어요.");
+    } catch (error) {
+      Alert.alert("메시지 보내기", error instanceof Error ? error.message : "메시지를 보내지 못했어요.");
+    } finally {
+      setMsgSending(false);
+    }
+  };
+
+  const handleVoiceMessage = () => {
+    if (msgRecording) {
+      handleVoiceMessagePressOut();
+    } else {
+      handleVoiceMessagePressIn();
     }
   };
 
@@ -1310,31 +1345,28 @@ export function HomeScreen() {
             colors={msgRecording ? MIC_REC_COLORS : MSG_COLORS}
             borderColor="rgba(255,255,255,0.5)"
             style={styles.flexCard}
-            onPress={handleVoiceMessage}
+            onPressIn={handleVoiceMessagePressIn}
+            onPressOut={handleVoiceMessagePressOut}
           >
             <View style={styles.cardCenter}>
               <View style={styles.bigIconCircle}>
                 <Text style={styles.bigEmoji}>
-                  {msgSending ? "⏳" : promptingMode === "message" ? "🔊" : msgRecording ? "🔴" : "💬"}
+                  {msgSending ? "⏳" : msgRecording ? "🔴" : "💬"}
                 </Text>
               </View>
               <Text style={styles.whiteTitle}>
                 {msgSending
                   ? "메시지\n전송 중..."
-                  : promptingMode === "message"
-                    ? "잠시만요\n안내 중..."
-                    : msgRecording
-                      ? "지금\n말씀하세요"
-                      : "말로 메시지\n보내기"}
+                  : msgRecording
+                    ? "지금\n말씀하세요"
+                    : "말로 메시지\n보내기"}
               </Text>
               <Text style={styles.msgPill}>
                 {msgSending
                   ? "잠시만요"
-                  : promptingMode === "message"
-                    ? "곧 시작"
-                    : msgRecording
-                      ? "다 말했으면 터치"
-                      : "누르고 말하기"}
+                  : msgRecording
+                    ? "손 떼면 전송"
+                    : "꾹 누르고 말하기"}
               </Text>
             </View>
           </Card3D>
@@ -1351,10 +1383,11 @@ export function HomeScreen() {
             borderColor="rgba(255,255,255,0.75)"
             style={styles.flexCard}
             radius={26}
-            onPress={handleVoiceSchedule}
+            onPressIn={handleVoiceSchedulePressIn}
+            onPressOut={handleVoiceSchedulePressOut}
           >
             <Text style={styles.barEmoji}>
-              {processing ? "⏳" : promptingMode === "schedule" ? "🔊" : recording ? "🔴" : "🎤"}
+              {processing ? "⏳" : recording ? "🔴" : "🎤"}
             </Text>
             <Text
               style={recording ? styles.barTitleLightSmall : styles.barTitleSmall}
@@ -1362,11 +1395,9 @@ export function HomeScreen() {
             >
               {processing
                 ? "등록 중"
-                : promptingMode === "schedule"
-                  ? "안내 중"
-                  : recording
-                    ? "말씀하세요"
-                    : "일정 올리기"}
+                : recording
+                  ? "손 떼면 등록"
+                  : "누르고 일정"}
             </Text>
           </Card3D>
           <Card3D
