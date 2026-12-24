@@ -38,6 +38,7 @@ import {
   recordFamilyMedDone,
   setActiveFamilyCall,
   setActiveFamilyTaxi,
+  subscribeActiveFamilyCall,
   subscribeFamilyActiveAlert,
   subscribeFamilyLatestMessage,
   subscribeFamilyMemberProfiles,
@@ -210,6 +211,7 @@ export function HomeScreen() {
   const messageHoldActiveRef = useRef<boolean>(false);
   const scheduleRecRef = useRef<Audio.Recording | null>(null);
   const messageRecRef = useRef<Audio.Recording | null>(null);
+  const activeCallRoomIdRef = useRef<string | null>(null);
 
   const stopCallRinging = useCallback(() => {
     if (ringIntervalRef.current) {
@@ -220,6 +222,7 @@ export function HomeScreen() {
 
   const closeCallOverlay = useCallback(() => {
     callSessionIdRef.current += 1;
+    activeCallRoomIdRef.current = null;
     stopCallRinging();
     clearActiveFamilyCall().catch(() => {});
     setCallRoomUrl(null);
@@ -375,9 +378,25 @@ export function HomeScreen() {
     if (!showCallOverlay || callStatus !== "ended") return;
     const id = setTimeout(() => {
       closeCallOverlay();
-    }, 2500);
+    }, 1500);
     return () => clearTimeout(id);
   }, [showCallOverlay, callStatus, closeCallOverlay]);
+
+  // 상대방(자녀)이 전화를 끊으면 Firestore 상태 감지로 부모님 폰도 즉시 같이 종료
+  useEffect(() => {
+    if (!showCallOverlay || !isFirebaseConfigured) return;
+    return subscribeActiveFamilyCall((state) => {
+      if (
+        activeCallRoomIdRef.current &&
+        state.roomId === activeCallRoomIdRef.current &&
+        (state.active === false || state.status === "ended")
+      ) {
+        stopCallRinging();
+        setCallRoomUrl(null);
+        setCallStatus((prev) => (prev === "ended" ? prev : "ended"));
+      }
+    });
+  }, [showCallOverlay, stopCallRinging]);
 
   const handleBusyReplyDuringCall = useCallback(
     (reply: FamilyReply) => {
@@ -609,6 +628,7 @@ export function HomeScreen() {
     }
 
     const room = createCallRoom(contact.id, { isGroup: true });
+    activeCallRoomIdRef.current = room.roomId;
     setCallRoomUrl(room.parentUrl);
     const sendCallNtfy = (ring: number) => {
       // 공용 토픽 + 개인 토픽 ntfy + 웹 푸시(ntfy 없이 대화방 알림) 동시 발송
@@ -835,6 +855,7 @@ export function HomeScreen() {
     if (callSessionIdRef.current !== sessionId) return;
 
     const room = createCallRoom("emergency", { isGroup: true });
+    activeCallRoomIdRef.current = room.roomId;
     setCallRoomUrl(room.parentUrl);
 
     const loc = await getCurrentLocationInfo().catch(() => null);
@@ -1585,9 +1606,10 @@ export function HomeScreen() {
             <CallWebView
               uri={callRoomUrl}
               onConnected={() => setCallStatus("connected")}
-              onDisconnected={() =>
-                setCallStatus((prev) => (prev === "connected" ? "ended" : prev))
-              }
+              onDisconnected={() => {
+                setCallStatus((prev) => (prev === "connected" ? "ended" : prev));
+                clearActiveFamilyCall().catch(() => {});
+              }}
             />
           ) : null}
           <View style={styles.overlayHeaderCenter}>

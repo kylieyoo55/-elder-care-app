@@ -163,6 +163,7 @@ export async function setActiveFamilyCall(params: {
     doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
     {
       active: true,
+      status: "ringing",
       isEmergency: params.isEmergency,
       contactId: params.contactId ?? (params.isEmergency ? "emergency" : null),
       contactName: params.contactName,
@@ -186,12 +187,33 @@ export async function clearActiveFamilyCall(): Promise<boolean> {
     doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
     {
       active: false,
+      status: "ended",
       endedAtMs: Date.now(),
       updatedAt: serverTimestamp(),
     },
     { merge: true }
   );
   return true;
+}
+
+export interface ActiveFamilyCallState {
+  active?: boolean;
+  status?: string;
+  roomId?: string;
+}
+
+export function subscribeActiveFamilyCall(
+  onState: (state: ActiveFamilyCallState) => void
+): () => void {
+  if (!db) return () => {};
+  return onSnapshot(
+    doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      onState(snapshot.data() as ActiveFamilyCallState);
+    },
+    () => {}
+  );
 }
 
 export async function setActiveFamilyTaxi(params: {

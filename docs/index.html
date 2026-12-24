@@ -909,6 +909,127 @@
       white-space: nowrap;
     }
     .toast.show { opacity: 1; }
+
+    /* PROMINENT PUSH PROMPT BANNER */
+    .push-banner {
+      flex-shrink: 0;
+      margin: 8px 14px 0;
+      padding: 10px 13px;
+      border-radius: 16px;
+      background: #fef9c3;
+      border: 1.5px solid #fde047;
+      color: #713f12;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.38;
+    }
+    .push-banner.hidden { display: none; }
+    .push-banner-btn {
+      flex-shrink: 0;
+      border: none;
+      border-radius: 12px;
+      background: #191919;
+      color: #fee500;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* IN-APP USER-FRIENDLY VOICE CALL OVERLAY */
+    .inapp-call-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 110;
+      background: linear-gradient(170deg, #1d1b38 0%, #2a2550 55%, #17152e 100%);
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(env(safe-area-inset-top, 0px) + 46px) 24px calc(env(safe-area-inset-bottom, 0px) + 38px);
+      transition: background 0.3s ease;
+    }
+    .inapp-call-overlay.sos {
+      background: linear-gradient(170deg, #991b1b 0%, #dc2626 55%, #7f1d1d 100%);
+    }
+    .inapp-call-overlay.connected {
+      background: linear-gradient(170deg, #065f46 0%, #0f9d6b 55%, #064e3b 100%);
+    }
+    .inapp-call-overlay.hidden { display: none; }
+
+    .inapp-call-top {
+      text-align: center;
+    }
+    .inapp-call-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 14px;
+    }
+    .inapp-call-name {
+      font-size: 32px;
+      font-weight: 900;
+      margin: 0;
+    }
+    .inapp-call-sub {
+      font-size: 15px;
+      opacity: 0.88;
+      margin-top: 8px;
+    }
+    .inapp-call-avatar-ring {
+      width: 156px;
+      height: 156px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      border: 4px solid rgba(255, 255, 255, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 74px;
+      box-shadow: 0 0 0 18px rgba(255, 255, 255, 0.07);
+    }
+    .inapp-call-controls {
+      width: 100%;
+      max-width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+    }
+    .inapp-hangup-btn {
+      width: 100%;
+      border: none;
+      border-radius: 999px;
+      background: #ef4444;
+      color: #ffffff;
+      padding: 18px;
+      font-size: 20px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 10px 26px rgba(239, 68, 68, 0.4);
+    }
+    .inapp-call-overlay.sos .inapp-hangup-btn {
+      background: #ffffff;
+      color: #b91c1c;
+    }
+    .inapp-map-link {
+      color: #ffffff;
+      background: rgba(0, 0, 0, 0.28);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 800;
+      text-decoration: none;
+    }
   </style>
 </head>
 <body>
@@ -985,6 +1106,10 @@
 
       <!-- 전화/긴급 호출 중일 때만 상단에 뜨는 바 -->
       <div id="liveCallStrip" class="live-strip hidden"></div>
+      <div id="pushBanner" class="push-banner hidden">
+        <span id="pushBannerText">🔔 앱이 꺼져 있어도 전화 알림을 받으려면 알림을 켜주세요!</span>
+        <button id="pushBannerBtn" class="push-banner-btn" type="button">알림 켜기</button>
+      </div>
       <div id="setupStrip" class="setup-strip hidden">
         Firebase 규칙 설정이 필요합니다. 잠시 후 다시 시도해 주세요.
       </div>
@@ -1023,6 +1148,26 @@
 
     <!-- 데스크톱/태블릿 오른쪽 프로필 & 수면시간 패널 (ChatFlow 스타일) -->
     <aside id="desktopProfileHost" class="profile-sidebar"></aside>
+  </div>
+
+  <!-- 같은 앱 안에서 자연스럽게 열리는 통화 화면 -->
+  <div id="inAppCallOverlay" class="inapp-call-overlay hidden">
+    <iframe
+      id="callIframe"
+      title="가족 음성 통화"
+      allow="microphone *; autoplay *; camera *"
+      style="width:1px;height:1px;opacity:0;position:absolute;pointer-events:none;border:0;"
+    ></iframe>
+    <div class="inapp-call-top">
+      <div id="inAppCallBadge" class="inapp-call-badge">🟢 통화 중 · 00:00</div>
+      <h2 id="inAppCallTitle" class="inapp-call-name">부모님</h2>
+      <p id="inAppCallSub" class="inapp-call-sub">연결 중입니다... 마이크가 켜져 있어요</p>
+    </div>
+    <div class="inapp-call-avatar-ring" id="inAppCallEmoji">👵</div>
+    <div class="inapp-call-controls">
+      <a id="inAppCallMapLink" class="inapp-map-link hidden" href="#" target="_blank" rel="noopener">📍 부모님 현재 위치 보기</a>
+      <button id="inAppHangupBtn" class="inapp-hangup-btn" type="button">📞 전화 끊기</button>
+    </div>
   </div>
 
   <!-- 프로필 & 사진 변경 & 수면 시간 설정 시트 (모바일용) -->
@@ -1222,6 +1367,104 @@
     let ringAudioSos = null;
     let mutedThisCall = false;
     let previewAudio = null;
+    let inAppCallOpen = false;
+    let inAppCallRoomId = null;
+    let inAppCallSeconds = 0;
+    let inAppCallTimer = null;
+
+    function formatCallTimer(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function updatePushBannerUI() {
+      const banner = $("pushBanner");
+      if (!banner) return;
+      if (pushSubscribed) {
+        banner.classList.add("hidden");
+        return;
+      }
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      banner.classList.remove("hidden");
+      if (isIOS && !isStandalone) {
+        $("pushBannerText").textContent = "📱 아이폰: Safari 공유(□↑) → '홈 화면에 추가' 후 열어야 꺼진 상태에서도 알림이 와요!";
+        $("pushBannerBtn").textContent = "확인";
+      } else {
+        $("pushBannerText").textContent = "🔔 앱을 꺼도 전화 알림을 받으려면 알림을 켜주세요!";
+        $("pushBannerBtn").textContent = "알림 켜기";
+      }
+    }
+
+    function openInAppCall(url, title, isSos, roomId, kakaoMapUrl) {
+      if (!url) return;
+      mutedThisCall = true;
+      stopVoiceRingLoop(false);
+      inAppCallOpen = true;
+      inAppCallRoomId = roomId || null;
+      inAppCallSeconds = 0;
+
+      const overlay = $("inAppCallOverlay");
+      overlay.className = isSos ? "inapp-call-overlay sos connected" : "inapp-call-overlay connected";
+      $("inAppCallTitle").textContent = title || "부모님";
+      $("inAppCallEmoji").textContent = isSos ? "🚨" : "👵";
+      $("inAppCallSub").textContent = "통화가 연결되었습니다 · 편하게 말씀하세요";
+      $("inAppCallBadge").textContent = isSos ? "🚨 긴급 통화 중 · 00:00" : "🟢 통화 중 · 00:00";
+
+      const mapLink = $("inAppCallMapLink");
+      if (kakaoMapUrl) {
+        mapLink.href = kakaoMapUrl;
+        mapLink.classList.remove("hidden");
+      } else {
+        mapLink.classList.add("hidden");
+      }
+
+      $("callIframe").src = url;
+      clearInterval(inAppCallTimer);
+      inAppCallTimer = setInterval(() => {
+        inAppCallSeconds += 1;
+        $("inAppCallBadge").textContent = `${isSos ? "🚨 긴급 통화 중" : "🟢 통화 중"} · ${formatCallTimer(inAppCallSeconds)}`;
+      }, 1000);
+
+      setDoc(
+        doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+        { status: "connected", answeredBy: currentMemberName(), updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+
+    function closeInAppCall(notifyRemote = true) {
+      if (!inAppCallOpen) return;
+      inAppCallOpen = false;
+      inAppCallRoomId = null;
+      clearInterval(inAppCallTimer);
+      inAppCallTimer = null;
+      $("callIframe").src = "about:blank";
+      $("inAppCallOverlay").classList.add("hidden");
+      stopVoiceRingLoop(true);
+
+      if (notifyRemote) {
+        setDoc(
+          doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+          {
+            active: false,
+            status: "ended",
+            endedAtMs: Date.now(),
+            endedBy: currentMemberName(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+      showToast("통화가 종료되었어요");
+    }
+
+    $("inAppHangupBtn").addEventListener("click", () => closeInAppCall(true));
+    $("pushBannerBtn").addEventListener("click", enableWebPushOnThisDevice);
+    window.addEventListener("pagehide", () => {
+      if (inAppCallOpen) closeInAppCall(true);
+    });
 
     try {
       ringAudioMom = new Audio("./audio/cute-ringtone.wav");
@@ -1348,9 +1591,12 @@
         if (swRegistration.pushManager) {
           const existing = await swRegistration.pushManager.getSubscription();
           pushSubscribed = Boolean(existing);
+          updatePushBannerUI();
           mountProfilePanels();
         }
-      } catch {}
+      } catch {
+        updatePushBannerUI();
+      }
     }
 
     async function enableWebPushOnThisDevice() {
@@ -1392,6 +1638,7 @@
           { merge: true }
         );
         pushSubscribed = true;
+        updatePushBannerUI();
         mountProfilePanels();
         showToast("🔔 이 폰 푸시 알림이 켜졌어요! (ntfy 없이 작동)");
       } catch (err) {
@@ -1882,6 +2129,9 @@
 
     function renderLiveCallStrip(data) {
       const strip = $("liveCallStrip");
+      if (inAppCallOpen && data && (data.active === false || data.status === "ended")) {
+        closeInAppCall(false);
+      }
       const isSos = Boolean(data && data.isEmergency);
       const isForMe = Boolean(data && data.active && (isSos || !data.contactId || data.contactId === currentMemberId));
       if (!isForMe) {
@@ -1890,7 +2140,7 @@
         strip.innerHTML = "";
         return;
       }
-      startVoiceRingLoop(isSos);
+      if (!inAppCallOpen) startVoiceRingLoop(isSos);
       strip.className = isSos ? "live-strip sos" : "live-strip";
       strip.innerHTML = "";
 
@@ -1915,17 +2165,20 @@
       const btns = document.createElement("div");
       btns.className = "live-strip-btns";
       if (data.familyJoinUrl) {
-        const a = document.createElement("a");
-        a.className = "strip-btn white";
-        a.href = data.familyJoinUrl;
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.textContent = isSos ? "🚨 긴급 통화 받기" : "📞 바로 받기";
-        a.addEventListener("click", () => {
-          mutedThisCall = true;
-          stopVoiceRingLoop(false);
+        const joinBtn = document.createElement("button");
+        joinBtn.type = "button";
+        joinBtn.className = "strip-btn white";
+        joinBtn.textContent = isSos ? "🚨 긴급 통화 받기" : "📞 바로 받기";
+        joinBtn.addEventListener("click", () => {
+          openInAppCall(
+            data.familyJoinUrl,
+            isSos ? "긴급 단체 통화" : "부모님과 통화",
+            isSos,
+            data.roomId,
+            data.kakaoMapUrl
+          );
         });
-        btns.appendChild(a);
+        btns.appendChild(joinBtn);
       }
       if (isSos && data.kakaoMapUrl) {
         const map = document.createElement("a");
@@ -2330,12 +2583,19 @@
       actions.className = kind === "call" || kind === "taxi" ? "event-actions" : "event-actions row";
 
       if (m.callUrl) {
-        const joinBtn = document.createElement("a");
+        const joinBtn = document.createElement("button");
+        joinBtn.type = "button";
         joinBtn.className = kind === "sos" ? "event-btn red" : "event-btn green";
-        joinBtn.href = m.callUrl;
-        joinBtn.target = "_blank";
-        joinBtn.rel = "noopener";
         joinBtn.textContent = kind === "sos" ? "🚨 긴급 통화 바로 받기" : "📞 전화 바로 받기";
+        joinBtn.addEventListener("click", () => {
+          openInAppCall(
+            m.callUrl,
+            kind === "sos" ? "긴급 단체 통화" : "부모님과 통화",
+            kind === "sos",
+            null,
+            m.kakaoMapUrl
+          );
+        });
         actions.appendChild(joinBtn);
       }
 
@@ -2569,6 +2829,7 @@
     }
 
     updateAvatarNodes();
+    updatePushBannerUI();
     mountProfilePanels();
     if (localStorage.getItem(LS_UNLOCK) === "1") {
       $("lockScreen").classList.add("hidden");
