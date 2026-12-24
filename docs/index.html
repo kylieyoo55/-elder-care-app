@@ -1179,7 +1179,7 @@
       style="width:100%;max-width:340px;height:150px;border-radius:18px;border:1.5px solid rgba(255,255,255,0.25);background:rgba(0,0,0,0.22);"
     ></iframe>
     <div class="inapp-call-controls">
-      <a id="inAppCallFallbackLink" class="inapp-map-link" href="#" target="_blank" rel="noopener">🔊 소리가 안 들리면 여기를 눌러 직접 연결</a>
+      <a id="inAppCallFallbackLink" class="inapp-map-link" href="#" target="_blank" rel="noopener" style="background:#FEE500;color:#111827;font-weight:900;font-size:15px;padding:13px 20px;width:100%;text-align:center;text-decoration:none;">🔊 소리 안 나면 여기 눌러 직접 통화하기</a>
       <a id="inAppCallMapLink" class="inapp-map-link hidden" href="#" target="_blank" rel="noopener">📍 부모님 현재 위치 보기</a>
       <button id="inAppHangupBtn" class="inapp-hangup-btn" type="button">📞 전화 끊기</button>
     </div>
@@ -1454,6 +1454,15 @@
         { status: "connected", answeredBy: currentMemberName(), updatedAt: serverTimestamp() },
         { merge: true }
       ).catch(() => {});
+      if (latestActiveCall) {
+        latestActiveCall = { ...latestActiveCall, status: "connected", answeredBy: currentMemberName() };
+      }
+      const strip = $("liveCallStrip");
+      if (strip) {
+        strip.classList.add("hidden");
+        strip.innerHTML = "";
+      }
+      if (lastChatItems.length) renderChat(lastChatItems);
     }
 
     function closeInAppCall(notifyRemote = true) {
@@ -2166,14 +2175,46 @@
         closeInAppCall(false);
       }
       const isSos = Boolean(data && data.isEmergency);
+      const isConnected = Boolean(data && data.status === "connected");
       const isForMe = Boolean(data && data.active && (isSos || !data.contactId || data.contactId === currentMemberId));
-      if (!isForMe) {
-        stopVoiceRingLoop(true);
+      if (!isForMe || inAppCallOpen) {
+        if (!inAppCallOpen) stopVoiceRingLoop(true);
         strip.classList.add("hidden");
         strip.innerHTML = "";
         return;
       }
-      if (!inAppCallOpen) startVoiceRingLoop(isSos);
+      if (isConnected) {
+        stopVoiceRingLoop(false);
+        strip.className = isSos ? "live-strip sos" : "live-strip";
+        strip.innerHTML = "";
+        const top = document.createElement("div");
+        top.className = "live-strip-top";
+        top.textContent = `🟢 ${data.answeredBy || "가족"}님이 부모님과 통화 중이에요`;
+        const btns = document.createElement("div");
+        btns.className = "live-strip-btns";
+        if (data.familyJoinUrl) {
+          const rejoinBtn = document.createElement("a");
+          rejoinBtn.className = "strip-btn white";
+          rejoinBtn.href = data.familyJoinUrl;
+          rejoinBtn.target = "_blank";
+          rejoinBtn.rel = "noopener";
+          rejoinBtn.style.textDecoration = "none";
+          rejoinBtn.textContent = "🔊 통화방 다시 열기";
+          btns.appendChild(rejoinBtn);
+        }
+        const hangBtn = document.createElement("button");
+        hangBtn.type = "button";
+        hangBtn.className = "strip-btn dark";
+        hangBtn.textContent = "📞 통화 끊기";
+        hangBtn.addEventListener("click", () => {
+          inAppCallOpen = true;
+          closeInAppCall(true);
+        });
+        btns.appendChild(hangBtn);
+        strip.append(top, btns);
+        return;
+      }
+      startVoiceRingLoop(isSos);
       strip.className = isSos ? "live-strip sos" : "live-strip";
       strip.innerHTML = "";
 
@@ -2618,12 +2659,18 @@
       const isCallStillActive =
         Boolean(m.callUrl) &&
         Boolean(latestActiveCall && latestActiveCall.active && latestActiveCall.familyJoinUrl === m.callUrl);
+      const isCallConnected = isCallStillActive && latestActiveCall.status === "connected";
 
       if ((kind === "call" || kind === "sos") && !isCallStillActive) {
         const endedTag = document.createElement("div");
         endedTag.style.cssText = "margin-top:8px;padding:7px 10px;border-radius:10px;background:#f1f5f9;color:#64748b;font-size:12.5px;font-weight:800;text-align:center;";
         endedTag.textContent = "📵 통화 종료됨";
         actions.appendChild(endedTag);
+      } else if (kind === "call" && isCallConnected) {
+        const connTag = document.createElement("div");
+        connTag.style.cssText = "margin-top:8px;padding:7px 10px;border-radius:10px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:800;text-align:center;";
+        connTag.textContent = `🟢 ${latestActiveCall.answeredBy || "가족"}님 통화 중`;
+        actions.appendChild(connTag);
       } else {
         if (m.callUrl) {
           const joinBtn = document.createElement("button");
