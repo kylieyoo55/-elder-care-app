@@ -21,7 +21,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 import { FirebaseStorage, getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
-import { CalendarEvent } from "../types";
+import { CalendarEvent, MemberProfileOverride } from "../types";
 import { LocationInfo } from "./location";
 
 const firebaseConfig = {
@@ -322,6 +322,37 @@ export function subscribeSchedulesFromFirebase(
       if (Array.isArray(data?.items)) {
         onItems(data.items as CalendarEvent[]);
       }
+    },
+    () => {}
+  );
+}
+
+export function subscribeFamilyMemberProfiles(
+  onProfiles: (profiles: Record<string, MemberProfileOverride>) => void
+): () => void {
+  if (!db) return () => {};
+  const profRef = doc(db, "families", FAMILY_ROOM_ID, "profiles", "members");
+  return onSnapshot(
+    profRef,
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      const data = snapshot.data() as Record<string, unknown>;
+      const result: Record<string, MemberProfileOverride> = {};
+      for (const id of ["yeseul", "bora", "jaekwon"]) {
+        const entry = data[id];
+        if (entry && typeof entry === "object") {
+          const obj = entry as Record<string, unknown>;
+          result[id] = {
+            ...(typeof obj.photoDataUrl === "string" && obj.photoDataUrl ? { photoDataUrl: obj.photoDataUrl } : {}),
+            ...(typeof obj.timeZone === "string" && obj.timeZone ? { timeZone: obj.timeZone } : {}),
+            ...(typeof obj.locationLabel === "string" && obj.locationLabel ? { locationLabel: obj.locationLabel } : {}),
+            ...(typeof obj.sleepEnabled === "boolean" ? { sleepEnabled: obj.sleepEnabled } : {}),
+            ...(typeof obj.sleepStartHour === "number" ? { sleepStartHour: obj.sleepStartHour } : {}),
+            ...(typeof obj.sleepEndHour === "number" ? { sleepEndHour: obj.sleepEndHour } : {}),
+          };
+        }
+      }
+      onProfiles(result);
     },
     () => {}
   );

@@ -52,6 +52,7 @@ import {
   setActiveFamilyTaxi,
   subscribeFamilyActiveAlert,
   subscribeFamilyLatestMessage,
+  subscribeFamilyMemberProfiles,
 } from "../services/firebase";
 import { AlbumPhoto, FALLBACK_ALBUM_PHOTOS, loadLocalAlbumPhotos } from "../services/localAlbum";
 import { getCurrentLocationInfo } from "../services/location";
@@ -80,13 +81,14 @@ import {
   stopVoiceRecording,
 } from "../services/voiceRecorder";
 import { createCallRoom } from "../services/voiceCall";
-import { FamilyContact } from "../types";
+import { FamilyContact, MemberProfileOverride } from "../types";
 import { SettingsScreen } from "./SettingsScreen";
 
 const HOLD_DURATION_MS = 1000;
 const INACTIVITY_TIMEOUT_MS = 3 * 60 * 1000;
 const ALBUM_SLIDE_INTERVAL_MS = 6000;
 const LAST_REPLY_ID_KEY = "@elder_care_last_reply_id_v1";
+const MEMBER_PROFILES_KEY = "@elder_care_member_profiles_v1";
 
 const BG: GradientColors = ["#E4F0DD", "#B9D3AD", "#7FA56F"];
 const GLASS: GradientColors = ["#FFFFFF", "#EEF5EA"];
@@ -151,6 +153,7 @@ export function HomeScreen() {
   const lastSeenReplyIdRef = useRef<string | null>(null);
 
   const [medOverride, setMedOverride] = useState<MedKind | null>(null);
+  const [memberProfiles, setMemberProfiles] = useState<Record<string, MemberProfileOverride>>({});
   const [activeContact, setActiveContact] = useState<FamilyContact | null>(null);
   const [showCallOverlay, setShowCallOverlay] = useState(false);
   const [isEmergencyCall, setIsEmergencyCall] = useState(false);
@@ -206,6 +209,19 @@ export function HomeScreen() {
   }, [stopCallRinging]);
 
   const now = new Date();
+  const contacts: FamilyContact[] = FAMILY_CONTACTS.map((c) => {
+    const ov = memberProfiles[c.id];
+    if (!ov) return c;
+    return {
+      ...c,
+      photo: ov.photoDataUrl ? { uri: ov.photoDataUrl } : c.photo,
+      timeZone: ov.timeZone ?? c.timeZone,
+      locationLabel: ov.locationLabel ?? c.locationLabel,
+      sleepEnabled: ov.sleepEnabled ?? c.sleepEnabled,
+      sleepStartHour: ov.sleepStartHour ?? c.sleepStartHour,
+      sleepEndHour: ov.sleepEndHour ?? c.sleepEndHour,
+    };
+  });
   const nextEvent = getNextEvent(events, now);
   const pendingMed = findPendingMedEvent(events, now);
   const medKind: MedKind =
@@ -442,13 +458,23 @@ export function HomeScreen() {
     [speak, handleBusyReplyDuringCall]
   );
 
-  // 저장된 마지막 답장 ID 로드
+  // 저장된 마지막 답장 ID 및 가족 프로필(사진/수면시간) 로드 + 실시간 구독
   useEffect(() => {
     AsyncStorage.getItem(LAST_REPLY_ID_KEY)
       .then((savedId) => {
         if (savedId) lastSeenReplyIdRef.current = savedId;
       })
       .catch(() => {});
+    AsyncStorage.getItem(MEMBER_PROFILES_KEY)
+      .then((raw) => {
+        if (raw) setMemberProfiles(JSON.parse(raw) as Record<string, MemberProfileOverride>);
+      })
+      .catch(() => {});
+    if (!isFirebaseConfigured) return;
+    return subscribeFamilyMemberProfiles((profiles) => {
+      setMemberProfiles(profiles);
+      AsyncStorage.setItem(MEMBER_PROFILES_KEY, JSON.stringify(profiles)).catch(() => {});
+    });
   }, []);
 
   // 디스코드 가족방 답장 8초 간격 폴링
@@ -1083,7 +1109,7 @@ export function HomeScreen() {
       <View style={styles.grid}>
         {/* 첫째 줄: 예슬 / 보라 / 재권 */}
         <View style={[styles.gridRow, { flex: 1 }]}>
-          {FAMILY_CONTACTS.map((c) => {
+          {contacts.map((c) => {
             const sleepStatus = getContactSleepStatus(c, now);
             return (
               <Card3D key={c.id} colors={GLASS} style={styles.flexCard} onPress={() => handleCall(c)}>
@@ -1458,7 +1484,7 @@ export function HomeScreen() {
               </Text>
             </View>
             <Text style={styles.sleepBody}>
-              밤 12시 ~ {sleepingNotice?.status.wakeUpText}은 쉬는 시간이라{"\n"}전화벨이 울리지 않아요.{"\n"}
+              지금은 쉬는 시간({sleepingNotice?.status.wakeUpText}까지)이라{"\n"}전화벨이 울리지 않아요.{"\n"}
               급한 일은 빨간 🚨 긴급 버튼을 꾹 눌러주세요.
             </Text>
           </View>
@@ -1606,7 +1632,7 @@ export function HomeScreen() {
                   style={styles.taxiWhiteCard}
                   onPress={() => {
                     setTaxiStep("none");
-                    handleCall(FAMILY_CONTACTS[0]);
+                    handleCall(contacts[0]);
                   }}
                 >
                   <Text style={styles.taxiCardEmoji}>👩‍🦰</Text>

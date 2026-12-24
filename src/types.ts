@@ -28,4 +28,15 @@ export interface FamilyContact {
   sleepStartHour?: number;
   /** Local 24h hour when sleep-time call blocking ends (exclusive, default 8 = 8:00 AM) */
   sleepEndHour?: number;
+  /** Whether sleep-time call blocking is enabled for this contact (default true) */
+  sleepEnabled?: boolean;
+}
+
+export interface MemberProfileOverride {
+  photoDataUrl?: string;
+  timeZone?: string;
+  locationLabel?: string;
+  sleepEnabled?: boolean;
+  sleepStartHour?: number;
+  sleepEndHour?: number;
 }

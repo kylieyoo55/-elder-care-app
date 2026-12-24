@@ -59,9 +59,9 @@ export function getContactSleepStatus(
   const locationLabel = contact.locationLabel ?? "현지";
   const start = contact.sleepStartHour ?? 0;
   const end = contact.sleepEndHour ?? 8;
-  const wakeUpText = `오전 ${end}시`;
+  const wakeUpText = end === 0 ? "밤 12시" : end < 12 ? `오전 ${end}시` : end === 12 ? "낮 12시" : `오후 ${end - 12}시`;
 
-  if (!contact.timeZone) {
+  if (contact.sleepEnabled === false || !contact.timeZone) {
     return {
       isSleeping: false,
       localTimeText: "",
