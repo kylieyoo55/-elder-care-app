@@ -1,0 +1,17 @@
+{
+  "name": "오늘의 안부 · 우리가족",
+  "short_name": "우리가족",
+  "description": "부모님 효도앱 실시간 가족 보호자 페이지",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#E4F0DD",
+  "theme_color": "#2F4A2A",
+  "icons": [
+    {
+      "src": "./icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

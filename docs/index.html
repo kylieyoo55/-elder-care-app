@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2F4A2A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="우리가족" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon.jpg" />
+  <link rel="icon" href="./icon.jpg" />
+  <title>오늘의 안부 · 우리가족</title>
+  <style>
+    :root {
+      --bg-top: #e4f0dd;
+      --bg-mid: #cfe2c5;
+      --bg-bot: #a4c395;
+      --card: rgba(255, 255, 255, 0.92);
+      --card-solid: #ffffff;
+      --text: #1b281b;
+      --sub: #4b6347;
+      --green: #0f9d6b;
+      --green-dark: #0a7a52;
+      --purple: #7c3aed;
+      --purple-soft: #ede9fe;
+      --amber: #f59e0b;
+      --amber-soft: #fef3c7;
+      --red: #dc2626;
+      --red-soft: #fee2e2;
+      --border: rgba(47, 74, 42, 0.12);
+      --shadow: 0 8px 24px rgba(31, 58, 28, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .app-shell {
+      max-width: 480px;
+      height: 100dvh;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      background: linear-gradient(180deg, rgba(228,240,221,0.92) 0%, rgba(244,248,242,0.96) 45%, #eef4eb 100%);
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.12);
+    }
+
+    /* LOCK SCREEN */
+    .lock-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: linear-gradient(160deg, #e4f0dd 0%, #b9d3ad 55%, #7fa56f 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lock-screen.hidden { display: none; }
+
+    .lock-card {
+      width: 100%;
+      max-width: 380px;
+      background: rgba(255, 255, 255, 0.94);
+      border-radius: 30px;
+      padding: 28px 22px 24px;
+      text-align: center;
+      box-shadow: 0 20px 44px rgba(31, 58, 28, 0.22);
+      border: 2px solid rgba(255, 255, 255, 0.9);
+    }
+    .lock-icon {
+      width: 74px;
+      height: 74px;
+      border-radius: 22px;
+      object-fit: cover;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15);
+      margin-bottom: 12px;
+    }
+    .lock-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 900;
+      color: #1f2d1f;
+    }
+    .lock-sub {
+      margin: 6px 0 18px;
+      font-size: 14px;
+      color: var(--sub);
+      font-weight: 600;
+    }
+    .member-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .member-btn {
+      flex: 1;
+      border: 2px solid #d7e5d1;
+      background: #f6faf4;
+      color: #2f4a2a;
+      border-radius: 14px;
+      padding: 11px 6px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .member-btn.active {
+      background: #1f3a1c;
+      border-color: #1f3a1c;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(31, 58, 28, 0.25);
+    }
+
+    .pin-dots {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      margin: 8px 0 10px;
+    }
+    .pin-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid #9ab492;
+      background: transparent;
+      transition: all 0.15s;
+    }
+    .pin-dot.filled {
+      background: #1f3a1c;
+      border-color: #1f3a1c;
+      transform: scale(1.12);
+    }
+    .pin-error {
+      min-height: 20px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--red);
+      margin-bottom: 10px;
+    }
+    .numpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .num-key {
+      border: none;
+      background: #f2f7ef;
+      color: #1f2d1f;
+      border-radius: 16px;
+      height: 56px;
+      font-size: 22px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 2px 0 #d5e2cf;
+    }
+    .num-key:active {
+      transform: translateY(1px);
+      background: #e1eedb;
+    }
+    .num-key.sub-key {
+      font-size: 16px;
+      background: #e9f0e6;
+      color: #3f5a3a;
+    }
+
+    /* HEADER */
+    .header {
+      padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 10px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1.5px solid #fff;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
+    }
+    .brand-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: #1f2d1f;
+      line-height: 1.2;
+    }
+    .brand-sub {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--sub);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      display: inline-block;
+    }
+    .live-dot.err { background: #ef4444; }
+    .user-chip {
+      border: 1.5px solid #cfe0c8;
+      background: #ffffff;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #1f3a1c;
+      cursor: pointer;
+    }
+
+    .status-pills {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .status-pills::-webkit-scrollbar { display: none; }
+    .status-pill {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ffffff;
+      border: 1.5px solid #dbe7d6;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #253a23;
+      cursor: pointer;
+    }
+    .status-pill.done {
+      background: #ecfdf5;
+      border-color: #6ee7b7;
+      color: #065f46;
+    }
+
+    /* PINNED BANNERS */
+    .banners {
+      padding: 8px 14px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .banners:empty { display: none; }
+
+    .call-banner {
+      border-radius: 22px;
+      padding: 14px 16px;
+      color: #ffffff;
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.28);
+      animation: pulseCard 2s infinite;
+    }
+    .call-banner.sos {
+      background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+      box-shadow: 0 10px 26px rgba(220, 38, 38, 0.36);
+    }
+    @keyframes pulseCard {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.008); }
+    }
+    .banner-title {
+      font-size: 17px;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+    .banner-desc {
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0.94;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
+    .banner-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-pill {
+      flex: 1;
+      min-width: 120px;
+      border: none;
+      border-radius: 14px;
+      padding: 11px 12px;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      text-decoration: none;
+      text-align: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-white { background: #ffffff; color: #065f46; }
+    .call-banner.sos .btn-white { color: #b91c1c; }
+    .btn-dark { background: rgba(15, 23, 42, 0.78); color: #ffffff; }
+
+    .taxi-banner {
+      border-radius: 22px;
+      padding: 14px 16px;
+      background: linear-gradient(135deg, #fde68a 0%, #fbbf24 100%);
+      color: #451a03;
+      box-shadow: 0 8px 20px rgba(245, 158, 11, 0.25);
+    }
+    .taxi-banner .btn-white { color: #78350f; }
+
+    .setup-banner {
+      border-radius: 18px;
+      padding: 12px 14px;
+      background: #fff7ed;
+      border: 2px solid #fb923c;
+      color: #7c2d12;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .setup-banner pre {
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      overflow-x: auto;
+      margin: 8px 0;
+    }
+
+    /* CHAT TIMELINE */
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--sub);
+      padding: 28px 18px;
+    }
+    .empty-state .big { font-size: 42px; margin-bottom: 8px; }
+    .empty-state p { margin: 4px 0; font-size: 14px; font-weight: 700; }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 84%;
+    }
+    .msg-row.parent { align-self: flex-start; }
+    .msg-row.family { align-self: flex-end; align-items: flex-end; }
+    .msg-sender {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--sub);
+      margin: 0 6px 4px;
+    }
+    .msg-bubble-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .msg-row.family .msg-bubble-wrap { flex-direction: row-reverse; }
+
+    .bubble {
+      padding: 11px 14px;
+      border-radius: 20px;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.45;
+      word-break: break-word;
+      box-shadow: 0 3px 10px rgba(31, 58, 28, 0.08);
+    }
+    .msg-row.parent .bubble {
+      background: #ffffff;
+      color: #1f2d1f;
+      border-top-left-radius: 6px;
+      border: 1px solid rgba(47, 74, 42, 0.08);
+    }
+    .msg-row.family .bubble {
+      background: #7c3aed;
+      color: #ffffff;
+      border-top-right-radius: 6px;
+    }
+    .bubble.kind-sos {
+      background: #fef2f2 !important;
+      border: 2px solid #fca5a5 !important;
+      color: #991b1b !important;
+    }
+    .bubble.kind-taxi {
+      background: #fffbeb !important;
+      border: 2px solid #fcd34d !important;
+      color: #78350f !important;
+    }
+    .bubble.kind-med {
+      background: #ecfdf5 !important;
+      border: 1.5px solid #6ee7b7 !important;
+      color: #065f46 !important;
+    }
+    .bubble.kind-call {
+      background: #eff6ff !important;
+      border: 1.5px solid #93c5fd !important;
+      color: #1e3a8a !important;
+    }
+    .bubble.kind-busy {
+      background: #334155 !important;
+      color: #ffffff !important;
+    }
+
+    .bubble-links {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .mini-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: #1f3a1c;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+    }
+    .mini-link.yellow { background: #d97706; }
+    .mini-link.red { background: #dc2626; }
+    .mini-link.blue { background: #2563eb; }
+
+    .msg-time {
+      font-size: 11px;
+      font-weight: 700;
+      color: #6b7f67;
+      white-space: nowrap;
+      margin-bottom: 2px;
+    }
+
+    /* BOTTOM BAR */
+    .composer-wrap {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+    }
+    .quick-chips {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-bottom: 8px;
+    }
+    .quick-chips::-webkit-scrollbar { display: none; }
+    .quick-chip {
+      flex-shrink: 0;
+      border: 1.5px solid #d5e2cf;
+      background: #f5faf2;
+      color: #1f3a1c;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .quick-chip.amber { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    .quick-chip.purple { background: #f5f3ff; border-color: #c4b5fd; color: #5b21b6; }
+    .quick-chip.slate { background: #f1f5f9; border-color: #cbd5e1; color: #1e293b; }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .msg-input {
+      flex: 1;
+      border: 2px solid #d5e2cf;
+      background: #ffffff;
+      border-radius: 22px;
+      padding: 11px 15px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #1b281b;
+      outline: none;
+    }
+    .msg-input:focus { border-color: #7c3aed; }
+    .send-btn {
+      border: none;
+      background: #7c3aed;
+      color: #ffffff;
+      border-radius: 22px;
+      padding: 11px 18px;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .send-btn:disabled { opacity: 0.45; }
+
+    /* MODALS / SHEETS */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .sheet-backdrop.hidden { display: none; }
+    .sheet {
+      width: 100%;
+      max-width: 480px;
+      max-height: 85dvh;
+      overflow-y: auto;
+      background: #ffffff;
+      border-top-left-radius: 28px;
+      border-top-right-radius: 28px;
+      padding: 20px 18px calc(env(safe-area-inset-bottom, 0px) + 22px);
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.2);
+    }
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .sheet-title {
+      font-size: 19px;
+      font-weight: 900;
+      margin: 0;
+    }
+    .sheet-close {
+      border: none;
+      background: #f1f5f9;
+      color: #334155;
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .preset-btn {
+      width: 100%;
+      text-align: left;
+      border: 1.5px solid #e2e8f0;
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 16px;
+      padding: 14px 15px;
+      font-size: 15px;
+      font-weight: 800;
+      margin-bottom: 9px;
+      cursor: pointer;
+    }
+    .preset-btn:active { background: #e2e8f0; }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 800;
+      color: #475569;
+      margin: 10px 0 6px;
+    }
+    .field-input, .field-select {
+      width: 100%;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+      background: #ffffff;
+      outline: none;
+    }
+    .field-input:focus, .field-select:focus { border-color: #7c3aed; }
+    .primary-full {
+      width: 100%;
+      margin-top: 14px;
+      border: none;
+      border-radius: 16px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 900;
+      color: #ffffff;
+      background: #1f3a1c;
+      cursor: pointer;
+    }
+    .primary-full.amber { background: #d97706; }
+    .primary-full.purple { background: #7c3aed; }
+
+    .sched-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: #f8fafc;
+      border: 1.5px solid #e2e8f0;
+      margin-bottom: 8px;
+    }
+    .sched-item.done { opacity: 0.58; text-decoration: line-through; }
+    .sched-meta { font-size: 12px; font-weight: 800; color: #4b6347; }
+    .sched-title { font-size: 15px; font-weight: 900; color: #0f172a; }
+    .sched-actions { display: flex; gap: 6px; }
+    .sched-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .sched-btn.ok { background: #d1fae5; color: #065f46; }
+    .sched-btn.del { background: #fee2e2; color: #991b1b; }
+
+    .toast {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 18px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      background: #1f2d1f;
+      color: #ffffff;
+      padding: 11px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 800;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <!-- 가족 비밀번호 잠금 화면 (최초 1회만 입력) -->
+  <div id="lockScreen" class="lock-screen">
+    <div class="lock-card">
+      <img src="./icon.jpg" alt="우리가족" class="lock-icon" />
+      <h1 class="lock-title">오늘의 안부 · 우리가족</h1>
+      <p class="lock-sub">본인 이름을 고르고 가족 비밀번호 4자리를 눌러주세요</p>
+
+      <div class="member-row" id="lockMemberRow">
+        <button class="member-btn active" data-name="예슬">예슬</button>
+        <button class="member-btn" data-name="보라">보라</button>
+        <button class="member-btn" data-name="재권">재권</button>
+      </div>
+
+      <div class="pin-dots" id="pinDots">
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+      </div>
+      <div id="pinError" class="pin-error"></div>
+
+      <div class="numpad">
+        <button class="num-key" data-num="1">1</button>
+        <button class="num-key" data-num="2">2</button>
+        <button class="num-key" data-num="3">3</button>
+        <button class="num-key" data-num="4">4</button>
+        <button class="num-key" data-num="5">5</button>
+        <button class="num-key" data-num="6">6</button>
+        <button class="num-key" data-num="7">7</button>
+        <button class="num-key" data-num="8">8</button>
+        <button class="num-key" data-num="9">9</button>
+        <button class="num-key sub-key" id="pinClear">지움</button>
+        <button class="num-key" data-num="0">0</button>
+        <button class="num-key sub-key" id="pinBack">⌫</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 메인 가족 보호자 앱 -->
+  <div class="app-shell">
+    <header class="header">
+      <div class="header-top">
+        <div class="brand">
+          <img src="./icon.jpg" alt="우리가족" class="brand-icon" />
+          <div>
+            <div class="brand-title">오늘의 안부 · 우리가족</div>
+            <div class="brand-sub">
+              <span id="liveDot" class="live-dot"></span>
+              <span id="liveLabel">부모님 폰과 실시간 연결 중</span>
+            </div>
+          </div>
+        </div>
+        <button id="switchUserBtn" class="user-chip">예슬 ▾</button>
+      </div>
+
+      <div class="status-pills">
+        <button id="medPill" class="status-pill" type="button">💉 오늘 약/인슐린 대기 중</button>
+        <button id="nextSchedPill" class="status-pill" type="button">📅 일정 확인하기</button>
+      </div>
+    </header>
+
+    <div id="banners" class="banners"></div>
+
+    <main id="chatList" class="chat-list">
+      <div class="empty-state">
+        <div class="big">🌿</div>
+        <p>부모님 앱과 연결 준비 완료!</p>
+        <p>아래 입력창에 메시지를 보내면 부모님 화면에 큰 글씨로 뜨고 음성으로 읽어드려요.</p>
+      </div>
+    </main>
+
+    <footer class="composer-wrap">
+      <div class="quick-chips">
+        <button class="quick-chip slate" id="openBusyBtn" type="button">💼 일하는 중 (전화 끊기)</button>
+        <button class="quick-chip amber" id="openTaxiBtn" type="button">🚕 택시 차량번호</button>
+        <button class="quick-chip" id="openSchedBtn" type="button">📅 일정 관리</button>
+        <button class="quick-chip purple" id="openAlertBtn" type="button">⏰ 큰 알림 보내기</button>
+      </div>
+      <form id="chatForm" class="input-row">
+        <input
+          id="msgInput"
+          class="msg-input"
+          type="text"
+          placeholder="부모님 화면에 보낼 답장 입력..."
+          autocomplete="off"
+        />
+        <button id="sendBtn" class="send-btn" type="submit">보내기</button>
+      </form>
+    </footer>
+  </div>
+
+  <!-- 1. 바쁨 답장 시트 -->
+  <div id="busySheet" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">💼 일하는 중 — 전화 끊고 메시지 전달</h2>
+        <button class="sheet-close" data-close="busySheet" type="button">닫기</button>
+      </div>
+      <p style="margin:0 0 12px;font-size:13px;color:#475569;font-weight:600;">
+        아래 문구를 누르면 부모님 폰 전화가 즉시 끊기고 큰 글씨 + 음성으로 전달됩니다.
+      </p>
+      <button class="preset-btn" data-busy="지금 일하는 중이라 이따가 끝나고 전화드릴게요!">🏢 지금 일하는 중이라 이따가 끝나고 전화드릴게요!</button>
+      <button class="preset-btn" data-busy="지금 운전 중이라 도착해서 바로 전화드릴게요!">🚗 지금 운전 중이라 도착해서 바로 전화드릴게요!</button>
+      <button class="preset-btn" data-busy="잠깐 회의 중이에요. 30분 뒤에 전화드릴게요!">📋 잠깐 회의 중이에요. 30분 뒤에 전화드릴게요!</button>
+      <label class="field-label">직접 입력해서 보내기</label>
+      <input id="busyCustomInput" class="field-input" type="text" placeholder="예: 10분 뒤에 바로 전화할게요 엄마!" />
+      <button id="sendBusyCustomBtn" class="primary-full" type="button">전화 끊고 이 메시지 보내기</button>
+    </div>
+  </div>
+
+  <!-- 2. 택시 배차 차량번호 시트 -->
+  <div id="taxiSheet" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">🚕 택시 차량번호 보내기</h2>
+        <button class="sheet-close" data-close="taxiSheet" type="button">닫기</button>
+      </div>
+      <p style="margin:0 0 10px;font-size:13px;color:#475569;font-weight:600;">
+        입력해서 보내시면 부모님 노란색 택시 화면에 차량번호가 아주 크게 뜨고 음성으로 안내돼요!
+      </p>
+      <label class="field-label">차량번호</label>
+      <input id="taxiPlateInput" class="field-input" type="text" placeholder="예: 12가 3456" />
+      <label class="field-label">도착 예정 시간</label>
+      <input id="taxiEtaInput" class="field-input" type="text" placeholder="예: 5분 뒤 도착 예정" value="5분 뒤 도착 예정" />
+      <button id="sendTaxiBtn" class="primary-full amber" type="button">🚕 부모님 화면에 차량번호 띄우기</button>
+    </div>
+  </div>
+
+  <!-- 3. 일정 관리 시트 -->
+  <div id="schedSheet" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">📅 부모님 일정 관리</h2>
+        <button class="sheet-close" data-close="schedSheet" type="button">닫기</button>
+      </div>
+      <div id="schedList"></div>
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0;" />
+      <h3 style="margin:0 0 6px;font-size:15px;font-weight:900;">새 일정 추가 (부모님 달력에 바로 반영)</h3>
+      <label class="field-label">일정 내용</label>
+      <input id="schedTitleInput" class="field-input" type="text" placeholder="예: 정형외과 진료" />
+      <div style="display:flex;gap:8px;">
+        <div style="flex:1;">
+          <label class="field-label">날짜</label>
+          <input id="schedDateInput" class="field-input" type="date" />
+        </div>
+        <div style="flex:1;">
+          <label class="field-label">시간</label>
+          <input id="schedTimeInput" class="field-input" type="time" value="14:00" />
+        </div>
+      </div>
+      <label class="field-label">종류</label>
+      <select id="schedCatInput" class="field-select">
+        <option value="hospital">🏥 병원</option>
+        <option value="insulin">💉 인슐린</option>
+        <option value="medicine">💊 약</option>
+        <option value="general">📌 일반 일정</option>
+      </select>
+      <button id="addSchedBtn" class="primary-full" type="button">📅 부모님 달력에 추가하기</button>
+    </div>
+  </div>
+
+  <!-- 4. 큰 글씨 원격 알림 시트 -->
+  <div id="alertSheet" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">⏰ 부모님 화면에 큰 알림 띄우기</h2>
+        <button class="sheet-close" data-close="alertSheet" type="button">닫기</button>
+      </div>
+      <p style="margin:0 0 12px;font-size:13px;color:#475569;font-weight:600;">
+        앨범 모드를 즉시 깨우고, 부모님 폰 전체 화면에 큰 글씨 + 음성 안내를 띄웁니다.
+      </p>
+      <button class="preset-btn" data-alert-kind="insulin" data-alert-title="어머니, 인슐린 맞으실 시간이에요!" data-alert-body="맞으신 뒤 아래 확인 버튼을 눌러주세요.">💉 인슐린 시간 알림 보내기</button>
+      <button class="preset-btn" data-alert-kind="medicine" data-alert-title="아버지, 약 드실 시간이에요!" data-alert-body="약 드신 뒤 아래 확인 버튼을 눌러주세요.">💊 약 복용 시간 알림 보내기</button>
+      <label class="field-label">직접 알림 내용 입력</label>
+      <input id="alertTitleInput" class="field-input" type="text" placeholder="예: 30분 뒤에 병원 출발할 시간이에요!" />
+      <button id="sendAlertBtn" class="primary-full purple" type="button">⏰ 부모님 폰에 큰 알림 보내기</button>
+    </div>
+  </div>
+
+  <!-- 5. 이름 변경 시트 -->
+  <div id="userSheet" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">👤 내 이름 선택</h2>
+        <button class="sheet-close" data-close="userSheet" type="button">닫기</button>
+      </div>
+      <div class="member-row" id="switchMemberRow">
+        <button class="member-btn" data-switch="예슬">예슬</button>
+        <button class="member-btn" data-switch="보라">보라</button>
+        <button class="member-btn" data-switch="재권">재권</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      setDoc,
+      onSnapshot,
+      query,
+      orderBy,
+      limit,
+      serverTimestamp,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBT3gjOtCtIGd3C7wORIi1RbVRM-s_P0ls",
+      authDomain: "elder-care-app-204ba.firebaseapp.com",
+      projectId: "elder-care-app-204ba",
+      storageBucket: "elder-care-app-204ba.firebasestorage.app",
+      messagingSenderId: "394413976581",
+      appId: "1:394413976581:web:3991e46dad4404b195c06c",
+    };
+
+    const FAMILY_ROOM_ID = "eldercare-family-k7m9p4x2";
+    const PIN_SALT = "eldercare-pin-v1:";
+    const PIN_HASH = "a4a57cc6953804369e9c80dd9df12186485424a4ffd3d778c32d0677ae46eac7";
+    const LS_UNLOCK = "eldercare_pin_ok_v1";
+    const LS_USER = "eldercare_member_name_v1";
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const db = getFirestore(app);
+
+    let currentMember = localStorage.getItem(LS_USER) || "예슬";
+    let pinBuffer = "";
+    let activeCallData = null;
+    let activeTaxiData = null;
+    let firestorePermissionError = false;
+    let currentSchedules = [];
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function todayKeyLocal() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function formatKoTime(ms) {
+      if (!ms) return "";
+      const d = new Date(ms);
+      const h = d.getHours();
+      const m = String(d.getMinutes()).padStart(2, "0");
+      return `${h >= 12 ? "오후" : "오전"} ${h % 12 || 12}:${m}`;
+    }
+
+    async function sha256Hex(str) {
+      const buf = new TextEncoder().encode(str);
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function updateUserUI() {
+      $("switchUserBtn").textContent = `${currentMember} ▾`;
+      document.querySelectorAll("#lockMemberRow .member-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.name === currentMember);
+      });
+      document.querySelectorAll("#switchMemberRow .member-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.switch === currentMember);
+      });
+    }
+
+    function renderPinDots() {
+      const dots = $("pinDots").children;
+      for (let i = 0; i < dots.length; i++) {
+        dots[i].classList.toggle("filled", i < pinBuffer.length);
+      }
+    }
+
+    async function checkPin() {
+      const hash = await sha256Hex(PIN_SALT + pinBuffer);
+      if (hash === PIN_HASH) {
+        localStorage.setItem(LS_UNLOCK, "1");
+        localStorage.setItem(LS_USER, currentMember);
+        $("lockScreen").classList.add("hidden");
+        $("pinError").textContent = "";
+        startRealtimeListeners();
+      } else {
+        $("pinError").textContent = "비밀번호가 틀렸어요. 다시 눌러주세요.";
+        pinBuffer = "";
+        renderPinDots();
+      }
+    }
+
+    // Lock screen handlers
+    document.querySelectorAll("#lockMemberRow .member-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentMember = btn.dataset.name;
+        localStorage.setItem(LS_USER, currentMember);
+        updateUserUI();
+      });
+    });
+
+    document.querySelectorAll(".num-key[data-num]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (pinBuffer.length >= 4) return;
+        pinBuffer += btn.dataset.num;
+        $("pinError").textContent = "";
+        renderPinDots();
+        if (pinBuffer.length === 4) checkPin();
+      });
+    });
+    $("pinClear").addEventListener("click", () => {
+      pinBuffer = "";
+      $("pinError").textContent = "";
+      renderPinDots();
+    });
+    $("pinBack").addEventListener("click", () => {
+      pinBuffer = pinBuffer.slice(0, -1);
+      renderPinDots();
+    });
+
+    // Sheets open/close
+    function openSheet(id) { $(id).classList.remove("hidden"); }
+    function closeSheet(id) { $(id).classList.add("hidden"); }
+
+    document.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => closeSheet(btn.dataset.close));
+    });
+    document.querySelectorAll(".sheet-backdrop").forEach((bg) => {
+      bg.addEventListener("click", (e) => {
+        if (e.target === bg) bg.classList.add("hidden");
+      });
+    });
+
+    $("switchUserBtn").addEventListener("click", () => openSheet("userSheet"));
+    document.querySelectorAll("#switchMemberRow .member-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentMember = btn.dataset.switch;
+        localStorage.setItem(LS_USER, currentMember);
+        updateUserUI();
+        closeSheet("userSheet");
+        showToast(`${currentMember}님으로 변경했어요`);
+      });
+    });
+
+    $("openBusyBtn").addEventListener("click", () => openSheet("busySheet"));
+    $("openTaxiBtn").addEventListener("click", () => openSheet("taxiSheet"));
+    $("openSchedBtn").addEventListener("click", () => openSheet("schedSheet"));
+    $("nextSchedPill").addEventListener("click", () => openSheet("schedSheet"));
+    $("openAlertBtn").addEventListener("click", () => openSheet("alertSheet"));
+    $("schedDateInput").value = todayKeyLocal();
+
+    // Render pinned banners
+    function renderBanners() {
+      const wrap = $("banners");
+      wrap.innerHTML = "";
+
+      if (firestorePermissionError) {
+        const div = document.createElement("div");
+        div.className = "setup-banner";
+        div.innerHTML = `
+          <strong>🔧 최초 1회 Firebase 규칙 설정 필요</strong><br/>
+          Firebase 콘솔 → Firestore Database → <b>규칙(Rules)</b>에 아래 내용을 붙여넣고 <b>게시</b>를 누르면 바로 실시간 연결됩니다!
+          <pre>rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /families/eldercare-family-k7m9p4x2/{document=**} {
+      allow read, write: if true;
+    }
+  }
+}</pre>
+        `;
+        wrap.appendChild(div);
+      }
+
+      if (activeCallData && activeCallData.active) {
+        const isSos = Boolean(activeCallData.isEmergency);
+        const card = document.createElement("div");
+        card.className = isSos ? "call-banner sos" : "call-banner";
+
+        const title = document.createElement("div");
+        title.className = "banner-title";
+        title.textContent = isSos
+          ? "🚨 부모님 긴급 SOS 단체 통화 호출!"
+          : `📞 부모님이 ${activeCallData.contactName || "가족"}님께 전화 중!`;
+
+        const desc = document.createElement("div");
+        desc.className = "banner-desc";
+        desc.textContent = isSos
+          ? activeCallData.locationAddress
+            ? `📍 현재 위치: ${activeCallData.locationAddress}`
+            : "3명 중 먼저 확인하신 분이 아래 버튼을 눌러 바로 통화를 받아주세요!"
+          : "지금 바로 전화를 받거나, 바쁘시면 전화 끊고 메시지를 보내세요.";
+
+        const actions = document.createElement("div");
+        actions.className = "banner-actions";
+
+        if (activeCallData.familyJoinUrl) {
+          const joinBtn = document.createElement("a");
+          joinBtn.className = "btn-pill btn-white";
+          joinBtn.href = activeCallData.familyJoinUrl;
+          joinBtn.target = "_blank";
+          joinBtn.rel = "noopener";
+          joinBtn.textContent = isSos ? "🚨 긴급 통화 바로 받기" : "📞 전화 바로 받기";
+          actions.appendChild(joinBtn);
+        }
+
+        if (isSos && activeCallData.kakaoMapUrl) {
+          const mapBtn = document.createElement("a");
+          mapBtn.className = "btn-pill btn-dark";
+          mapBtn.href = activeCallData.kakaoMapUrl;
+          mapBtn.target = "_blank";
+          mapBtn.rel = "noopener";
+          mapBtn.textContent = "📍 카카오맵 위치";
+          actions.appendChild(mapBtn);
+        } else {
+          const busyBtn = document.createElement("button");
+          busyBtn.className = "btn-pill btn-dark";
+          busyBtn.type = "button";
+          busyBtn.textContent = "💼 일하는 중 (전화 끊기)";
+          busyBtn.addEventListener("click", () => openSheet("busySheet"));
+          actions.appendChild(busyBtn);
+        }
+
+        card.append(title, desc, actions);
+        wrap.appendChild(card);
+      }
+
+      if (activeTaxiData && activeTaxiData.active && !activeTaxiData.dispatch) {
+        const card = document.createElement("div");
+        card.className = "taxi-banner";
+
+        const title = document.createElement("div");
+        title.className = "banner-title";
+        title.textContent = `🚕 택시 요청 (${activeTaxiData.destination || "목적지"})`;
+
+        const desc = document.createElement("div");
+        desc.className = "banner-desc";
+        desc.textContent = activeTaxiData.locationAddress
+          ? `📍 ${activeTaxiData.locationAddress}`
+          : "카카오T 배차 후 차량번호를 보내주시면 부모님 화면에 크게 뜹니다.";
+
+        const actions = document.createElement("div");
+        actions.className = "banner-actions";
+
+        if (activeTaxiData.kakaoMapUrl) {
+          const mapBtn = document.createElement("a");
+          mapBtn.className = "btn-pill btn-white";
+          mapBtn.href = activeTaxiData.kakaoMapUrl;
+          mapBtn.target = "_blank";
+          mapBtn.rel = "noopener";
+          mapBtn.textContent = "📍 위치 보기";
+          actions.appendChild(mapBtn);
+        }
+
+        const sendCarBtn = document.createElement("button");
+        sendCarBtn.className = "btn-pill btn-dark";
+        sendCarBtn.type = "button";
+        sendCarBtn.textContent = "🚕 차량번호 보내기";
+        sendCarBtn.addEventListener("click", () => openSheet("taxiSheet"));
+        actions.appendChild(sendCarBtn);
+
+        card.append(title, desc, actions);
+        wrap.appendChild(card);
+      }
+    }
+
+    // Send actions to Firestore
+    async function sendFamilyMessage(content, type = "reply", extra = {}) {
+      const trimmed = content.trim();
+      if (!trimmed) return;
+      const nowMs = Date.now();
+      const msgId = `web-${nowMs}-${Math.floor(Math.random() * 1000)}`;
+      const iso = new Date(nowMs).toISOString();
+
+      await Promise.all([
+        addDoc(collection(db, "families", FAMILY_ROOM_ID, "chat"), {
+          sender: currentMember,
+          role: "family",
+          kind: type,
+          text: trimmed,
+          createdAtMs: nowMs,
+          createdAt: serverTimestamp(),
+          ...extra,
+        }),
+        setDoc(doc(db, "families", FAMILY_ROOM_ID, "messages", "latest"), {
+          id: msgId,
+          authorName: currentMember,
+          content: trimmed,
+          timestamp: iso,
+          type,
+          ...extra,
+          updatedAt: serverTimestamp(),
+        }),
+      ]);
+
+      if (type === "busy") {
+        await setDoc(
+          doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+          { active: false, endedAtMs: nowMs, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+      }
+      if (type === "taxi") {
+        await setDoc(
+          doc(db, "families", FAMILY_ROOM_ID, "state", "activeTaxi"),
+          {
+            active: false,
+            dispatch: { plate: extra.plate, eta: extra.eta, sender: currentMember },
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+    }
+
+    // Chat form submit
+    $("chatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = $("msgInput");
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      try {
+        await sendFamilyMessage(text, "reply");
+        showToast("부모님 화면에 메시지를 보냈어요!");
+      } catch (err) {
+        showToast("전송 실패: Firebase 규칙 설정을 확인해 주세요");
+      }
+    });
+
+    // Busy presets & custom
+    document.querySelectorAll("[data-busy]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await sendFamilyMessage(btn.dataset.busy, "busy");
+          closeSheet("busySheet");
+          showToast("전화 종료 + 부모님께 전달 완료!");
+        } catch {
+          showToast("전송 실패: Firebase 규칙을 확인해 주세요");
+        }
+      });
+    });
+    $("sendBusyCustomBtn").addEventListener("click", async () => {
+      const text = $("busyCustomInput").value.trim();
+      if (!text) return;
+      try {
+        await sendFamilyMessage(text, "busy");
+        $("busyCustomInput").value = "";
+        closeSheet("busySheet");
+        showToast("전화 종료 + 부모님께 전달 완료!");
+      } catch {
+        showToast("전송 실패: Firebase 규칙을 확인해 주세요");
+      }
+    });
+
+    // Taxi dispatch
+    $("sendTaxiBtn").addEventListener("click", async () => {
+      const plate = $("taxiPlateInput").value.trim();
+      const eta = $("taxiEtaInput").value.trim() || "곧 도착 예정";
+      if (!plate) {
+        showToast("차량번호를 입력해 주세요!");
+        return;
+      }
+      try {
+        await sendFamilyMessage(`🚕 택시 배차 완료! 차량번호 ${plate} (${eta})`, "taxi", { plate, eta });
+        $("taxiPlateInput").value = "";
+        closeSheet("taxiSheet");
+        showToast(`부모님 화면에 "${plate}" 띄웠어요!`);
+      } catch {
+        showToast("전송 실패: Firebase 규칙을 확인해 주세요");
+      }
+    });
+
+    // Remote big alert
+    async function sendRemoteAlert(kind, title, body) {
+      await setDoc(doc(db, "families", FAMILY_ROOM_ID, "alerts", "active"), {
+        active: true,
+        badge: `${currentMember}님의 알림`,
+        title,
+        body,
+        speech: title,
+        kind,
+        sentAtMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+      await addDoc(collection(db, "families", FAMILY_ROOM_ID, "chat"), {
+        sender: currentMember,
+        role: "family",
+        kind: "reply",
+        text: `⏰ [큰 알림 발송] ${title}`,
+        createdAtMs: Date.now(),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    document.querySelectorAll("[data-alert-title]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await sendRemoteAlert(btn.dataset.alertKind, btn.dataset.alertTitle, btn.dataset.alertBody);
+          closeSheet("alertSheet");
+          showToast("부모님 폰에 큰 알림을 보냈어요!");
+        } catch {
+          showToast("전송 실패: Firebase 규칙을 확인해 주세요");
+        }
+      });
+    });
+
+    $("sendAlertBtn").addEventListener("click", async () => {
+      const title = $("alertTitleInput").value.trim();
+      if (!title) return;
+      try {
+        await sendRemoteAlert("schedule", title, "확인 버튼을 눌러주세요.");
+        $("alertTitleInput").value = "";
+        closeSheet("alertSheet");
+        showToast("부모님 폰에 큰 알림을 보냈어요!");
+      } catch {
+        showToast("전송 실패: Firebase 규칙을 확인해 주세요");
+      }
+    });
+
+    // Schedules render & edit
+    function renderSchedules() {
+      const list = $("schedList");
+      const sorted = [...currentSchedules].sort((a, b) =>
+        a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.time || "00:00").localeCompare(b.time || "00:00")
+      );
+      const today = todayKeyLocal();
+      const next = sorted.find((s) => !s.done && s.date >= today);
+      $("nextSchedPill").textContent = next
+        ? `📅 ${next.date.slice(5)} ${next.time || ""} ${next.title}`.trim()
+        : "📅 일정 관리하기";
+
+      if (sorted.length === 0) {
+        list.innerHTML = '<p style="font-size:14px;color:#64748b;font-weight:700;text-align:center;">등록된 일정이 없어요.</p>';
+        return;
+      }
+      list.innerHTML = "";
+      const catEmoji = { insulin: "💉", medicine: "💊", hospital: "🏥", general: "📌" };
+      for (const item of sorted) {
+        const row = document.createElement("div");
+        row.className = item.done ? "sched-item done" : "sched-item";
+
+        const info = document.createElement("div");
+        const meta = document.createElement("div");
+        meta.className = "sched-meta";
+        meta.textContent = `${catEmoji[item.category] || "📌"} ${item.date} ${item.time || "하루종일"}`;
+        const title = document.createElement("div");
+        title.className = "sched-title";
+        title.textContent = item.title;
+        info.append(meta, title);
+
+        const acts = document.createElement("div");
+        acts.className = "sched-actions";
+        const toggleBtn = document.createElement("button");
+        toggleBtn.className = "sched-btn ok";
+        toggleBtn.textContent = item.done ? "되돌림" : "완료";
+        toggleBtn.addEventListener("click", () => saveSchedules(
+          currentSchedules.map((e) => (e.id === item.id ? { ...e, done: !e.done } : e))
+        ));
+        const delBtn = document.createElement("button");
+        delBtn.className = "sched-btn del";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", () => saveSchedules(
+          currentSchedules.filter((e) => e.id !== item.id)
+        ));
+        acts.append(toggleBtn, delBtn);
+
+        row.append(info, acts);
+        list.appendChild(row);
+      }
+    }
+
+    async function saveSchedules(items) {
+      try {
+        await setDoc(
+          doc(db, "families", FAMILY_ROOM_ID, "schedules", "default"),
+          { items, updatedAtMs: Date.now(), updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        showToast("부모님 달력에 반영했어요!");
+      } catch {
+        showToast("저장 실패: Firebase 규칙을 확인해 주세요");
+      }
+    }
+
+    $("addSchedBtn").addEventListener("click", async () => {
+      const title = $("schedTitleInput").value.trim();
+      const date = $("schedDateInput").value || todayKeyLocal();
+      const time = $("schedTimeInput").value || null;
+      const category = $("schedCatInput").value;
+      if (!title) {
+        showToast("일정 내용을 입력해 주세요");
+        return;
+      }
+      const nextItem = {
+        id: `${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        title,
+        date,
+        time,
+        category,
+        done: false,
+      };
+      $("schedTitleInput").value = "";
+      await saveSchedules([...currentSchedules, nextItem]);
+    });
+
+    // Chat rendering
+    function renderChat(items) {
+      const list = $("chatList");
+      if (!items.length) return;
+      list.innerHTML = "";
+      for (const m of items) {
+        const isParent = m.role === "parent";
+        const row = document.createElement("div");
+        row.className = `msg-row ${isParent ? "parent" : "family"}`;
+
+        const sender = document.createElement("div");
+        sender.className = "msg-sender";
+        sender.textContent = m.sender || (isParent ? "부모님" : "가족");
+
+        const wrap = document.createElement("div");
+        wrap.className = "msg-bubble-wrap";
+
+        const bubble = document.createElement("div");
+        bubble.className = `bubble kind-${m.kind || "message"}`;
+        bubble.textContent = m.text || "";
+
+        const links = document.createElement("div");
+        links.className = "bubble-links";
+        if (m.callUrl) {
+          const a = document.createElement("a");
+          a.className = m.kind === "sos" ? "mini-link red" : "mini-link";
+          a.href = m.callUrl;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = m.kind === "sos" ? "🚨 긴급 통화 받기" : "📞 통화 받기";
+          links.appendChild(a);
+        }
+        if (m.kakaoMapUrl) {
+          const a = document.createElement("a");
+          a.className = "mini-link yellow";
+          a.href = m.kakaoMapUrl;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = "📍 카카오맵";
+          links.appendChild(a);
+        }
+        if (m.googleMapsUrl) {
+          const a = document.createElement("a");
+          a.className = "mini-link blue";
+          a.href = m.googleMapsUrl;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = "🗺️ 구글지도";
+          links.appendChild(a);
+        }
+        if (m.kind === "taxi" && isParent) {
+          const btn = document.createElement("button");
+          btn.className = "mini-link";
+          btn.type = "button";
+          btn.textContent = "🚕 차량번호 보내기";
+          btn.addEventListener("click", () => openSheet("taxiSheet"));
+          links.appendChild(btn);
+        }
+        if (m.locationAddress) {
+          const addr = document.createElement("div");
+          addr.style.cssText = "font-size:12px;margin-top:6px;opacity:0.85;";
+          addr.textContent = `📍 ${m.locationAddress}`;
+          bubble.appendChild(addr);
+        }
+        if (links.childElementCount > 0) bubble.appendChild(links);
+
+        const time = document.createElement("span");
+        time.className = "msg-time";
+        time.textContent = formatKoTime(m.createdAtMs);
+
+        wrap.append(bubble, time);
+        row.append(sender, wrap);
+        list.appendChild(row);
+      }
+      list.scrollTop = list.scrollHeight;
+    }
+
+    function markConnected() {
+      if (firestorePermissionError) {
+        firestorePermissionError = false;
+        renderBanners();
+      }
+      $("liveDot").classList.remove("err");
+      $("liveLabel").textContent = "부모님 폰과 실시간 연결됨";
+    }
+
+    function markPermissionError(err) {
+      if (err && (err.code === "permission-denied" || String(err).includes("permission"))) {
+        firestorePermissionError = true;
+        $("liveDot").classList.add("err");
+        $("liveLabel").textContent = "Firebase 규칙 설정 필요";
+        renderBanners();
+      }
+    }
+
+    let listenersStarted = false;
+    function startRealtimeListeners() {
+      if (listenersStarted) return;
+      listenersStarted = true;
+
+      // 1. Chat timeline
+      const chatQuery = query(
+        collection(db, "families", FAMILY_ROOM_ID, "chat"),
+        orderBy("createdAtMs", "desc"),
+        limit(60)
+      );
+      onSnapshot(
+        chatQuery,
+        (snap) => {
+          markConnected();
+          const list = [];
+          snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+          list.reverse();
+          renderChat(list);
+        },
+        markPermissionError
+      );
+
+      // 2. Active call / SOS
+      onSnapshot(
+        doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+        (snap) => {
+          markConnected();
+          activeCallData = snap.exists() ? snap.data() : null;
+          renderBanners();
+        },
+        markPermissionError
+      );
+
+      // 3. Active taxi
+      onSnapshot(
+        doc(db, "families", FAMILY_ROOM_ID, "state", "activeTaxi"),
+        (snap) => {
+          markConnected();
+          activeTaxiData = snap.exists() ? snap.data() : null;
+          renderBanners();
+        },
+        markPermissionError
+      );
+
+      // 4. Today's med/insulin status
+      onSnapshot(
+        doc(db, "families", FAMILY_ROOM_ID, "state", "todayMed"),
+        (snap) => {
+          markConnected();
+          const pill = $("medPill");
+          if (!snap.exists()) return;
+          const data = snap.data();
+          if (data.dateKey === todayKeyLocal()) {
+            const label = data.lastKind === "medicine" ? "💊 오늘 약 완료" : "💉 오늘 인슐린 완료";
+            pill.textContent = `${label} (${formatKoTime(data.lastDoneAtMs)})`;
+            pill.classList.add("done");
+          } else {
+            pill.textContent = "💉 오늘 약/인슐린 대기 중";
+            pill.classList.remove("done");
+          }
+        },
+        markPermissionError
+      );
+
+      // 5. Schedules
+      onSnapshot(
+        doc(db, "families", FAMILY_ROOM_ID, "schedules", "default"),
+        (snap) => {
+          markConnected();
+          currentSchedules = snap.exists() && Array.isArray(snap.data().items) ? snap.data().items : [];
+          renderSchedules();
+        },
+        markPermissionError
+      );
+    }
+
+    // Boot
+    updateUserUI();
+    if (localStorage.getItem(LS_UNLOCK) === "1") {
+      $("lockScreen").classList.add("hidden");
+      startRealtimeListeners();
+    }
+  </script>
+</body>
+</html>

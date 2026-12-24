@@ -4,6 +4,7 @@ import { CalendarEvent, EventCategory } from "../types";
 import {
   fetchSchedulesFromFirebase,
   isFirebaseConfigured,
+  subscribeSchedulesFromFirebase,
   syncSchedulesToFirebase,
 } from "./firebase";
 
@@ -213,8 +214,21 @@ export function useEvents() {
         }
       }
     })();
+
+    const unsubscribe = isFirebaseConfigured
+      ? subscribeSchedulesFromFirebase((remote) => {
+          if (cancelled) return;
+          if (JSON.stringify(remote) !== JSON.stringify(eventsRef.current)) {
+            eventsRef.current = remote;
+            setEvents(remote);
+            AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(remote)).catch(() => {});
+          }
+        })
+      : () => {};
+
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 

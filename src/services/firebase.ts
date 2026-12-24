@@ -16,11 +16,13 @@ import {
   doc,
   getDoc,
   getFirestore,
+  onSnapshot,
   serverTimestamp,
   setDoc,
 } from "firebase/firestore";
 import { FirebaseStorage, getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
 import { CalendarEvent } from "../types";
+import { LocationInfo } from "./location";
 
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
@@ -30,6 +32,11 @@ const firebaseConfig = {
   messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
+
+export const FAMILY_ROOM_ID =
+  process.env.EXPO_PUBLIC_NTFY_TOPIC?.trim() || "eldercare-family-k7m9p4x2";
+
+export const CAREGIVER_WEB_URL = "https://kylieyoo55.github.io/-elder-care-app/";
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
@@ -54,13 +61,18 @@ if (isFirebaseConfigured) {
 export async function ensureSignedIn(): Promise<string | null> {
   if (!auth) return null;
   if (auth.currentUser) return auth.currentUser.uid;
-  const credential = await signInAnonymously(auth);
-  return credential.user.uid;
+  try {
+    const credential = await signInAnonymously(auth);
+    return credential.user.uid;
+  } catch {
+    // Allow direct Firestore access using FAMILY_ROOM_ID even if Anonymous Auth is disabled
+    return null;
+  }
 }
 
 export async function uploadVoiceRecording(localUri: string): Promise<string | null> {
   if (!storage) return null;
-  const uid = (await ensureSignedIn()) ?? "anonymous";
+  const uid = (await ensureSignedIn()) ?? FAMILY_ROOM_ID;
   const response = await fetch(localUri);
   const blob = await response.blob();
   const storageRef = ref(storage, `voices/${uid}/${Date.now()}.m4a`);
@@ -74,11 +86,12 @@ export async function saveCheckIn(params: {
   transcript?: string | null;
 }): Promise<boolean> {
   if (!db) return false;
-  const uid = (await ensureSignedIn()) ?? "anonymous";
-  await addDoc(collection(db, "elders", uid, "checkIns"), {
+  await ensureSignedIn();
+  await addDoc(collection(db, "families", FAMILY_ROOM_ID, "checkIns"), {
     note: params.note ?? "안부 확인",
     audioUrl: params.audioUrl ?? null,
     transcript: params.transcript ?? null,
+    createdAtMs: Date.now(),
     createdAt: serverTimestamp(),
   });
   return true;
@@ -90,22 +103,198 @@ export async function logCaregiverEvent(params: {
   type: "info" | "success" | "warning" | "danger";
 }): Promise<boolean> {
   if (!db) return false;
-  const uid = (await ensureSignedIn()) ?? "anonymous";
-  await addDoc(collection(db, "elders", uid, "events"), {
+  await ensureSignedIn();
+  await addDoc(collection(db, "families", FAMILY_ROOM_ID, "events"), {
     title: params.title,
     detail: params.detail,
     type: params.type,
+    createdAtMs: Date.now(),
     createdAt: serverTimestamp(),
   });
   return true;
 }
 
+export type FamilyChatKind = "message" | "call" | "sos" | "taxi" | "med" | "schedule" | "reply" | "busy";
+
+export async function postFamilyChatMessage(params: {
+  sender: string;
+  role: "parent" | "family";
+  kind: FamilyChatKind;
+  text: string;
+  callUrl?: string | null;
+  location?: LocationInfo | null;
+  destination?: string | null;
+}): Promise<boolean> {
+  if (!db) return false;
+  await ensureSignedIn();
+  await addDoc(collection(db, "families", FAMILY_ROOM_ID, "chat"), {
+    sender: params.sender,
+    role: params.role,
+    kind: params.kind,
+    text: params.text,
+    ...(params.callUrl ? { callUrl: params.callUrl } : {}),
+    ...(params.destination ? { destination: params.destination } : {}),
+    ...(params.location
+      ? {
+          locationAddress: params.location.address,
+          kakaoMapUrl: params.location.kakaoMapUrl,
+          googleMapsUrl: params.location.googleMapsUrl,
+        }
+      : {}),
+    createdAtMs: Date.now(),
+    createdAt: serverTimestamp(),
+  });
+  return true;
+}
+
+export async function setActiveFamilyCall(params: {
+  isEmergency: boolean;
+  contactName: string;
+  familyJoinUrl: string;
+  roomId: string;
+  location?: LocationInfo | null;
+}): Promise<boolean> {
+  if (!db) return false;
+  await ensureSignedIn();
+  await setDoc(
+    doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+    {
+      active: true,
+      isEmergency: params.isEmergency,
+      contactName: params.contactName,
+      familyJoinUrl: params.familyJoinUrl,
+      roomId: params.roomId,
+      locationAddress: params.location?.address ?? null,
+      kakaoMapUrl: params.location?.kakaoMapUrl ?? null,
+      googleMapsUrl: params.location?.googleMapsUrl ?? null,
+      startedAtMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return true;
+}
+
+export async function clearActiveFamilyCall(): Promise<boolean> {
+  if (!db) return false;
+  await ensureSignedIn();
+  await setDoc(
+    doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+    {
+      active: false,
+      endedAtMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return true;
+}
+
+export async function setActiveFamilyTaxi(params: {
+  destination: string;
+  location?: LocationInfo | null;
+}): Promise<boolean> {
+  if (!db) return false;
+  await ensureSignedIn();
+  await setDoc(
+    doc(db, "families", FAMILY_ROOM_ID, "state", "activeTaxi"),
+    {
+      active: true,
+      destination: params.destination,
+      locationAddress: params.location?.address ?? null,
+      kakaoMapUrl: params.location?.kakaoMapUrl ?? null,
+      googleMapsUrl: params.location?.googleMapsUrl ?? null,
+      requestedAtMs: Date.now(),
+      dispatch: null,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return true;
+}
+
+export async function recordFamilyMedDone(kind: "insulin" | "medicine"): Promise<boolean> {
+  if (!db) return false;
+  await ensureSignedIn();
+  const now = new Date();
+  const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate()
+  ).padStart(2, "0")}`;
+  await setDoc(
+    doc(db, "families", FAMILY_ROOM_ID, "state", "todayMed"),
+    {
+      dateKey,
+      lastKind: kind,
+      lastDoneAtMs: Date.now(),
+      ...(kind === "insulin" ? { insulinDoneAtMs: Date.now() } : { medicineDoneAtMs: Date.now() }),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return true;
+}
+
+export interface FamilyIncomingMessage {
+  id: string;
+  authorName: string;
+  content: string;
+  timestamp: string;
+  type?: "reply" | "busy" | "taxi";
+  plate?: string;
+  eta?: string | null;
+}
+
+export function subscribeFamilyLatestMessage(
+  onMessage: (msg: FamilyIncomingMessage) => void
+): () => void {
+  if (!db) return () => {};
+  const msgRef = doc(db, "families", FAMILY_ROOM_ID, "messages", "latest");
+  return onSnapshot(
+    msgRef,
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      const data = snapshot.data();
+      if (!data?.id || !data?.content) return;
+      onMessage({
+        id: String(data.id),
+        authorName: String(data.authorName || "가족"),
+        content: String(data.content),
+        timestamp: String(data.timestamp || new Date().toISOString()),
+        type:
+          data.type === "busy" || data.type === "taxi" || data.type === "reply"
+            ? data.type
+            : "reply",
+        plate: data.plate ? String(data.plate) : undefined,
+        eta: data.eta ? String(data.eta) : null,
+      });
+    },
+    () => {
+      // Ignore permission/offline errors quietly
+    }
+  );
+}
+
+export function subscribeFamilyActiveAlert(
+  onAlert: (data: Record<string, unknown>) => void
+): () => void {
+  if (!db) return () => {};
+  const alertRef = doc(db, "families", FAMILY_ROOM_ID, "alerts", "active");
+  return onSnapshot(
+    alertRef,
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      onAlert(snapshot.data() as Record<string, unknown>);
+    },
+    () => {}
+  );
+}
+
 export async function syncSchedulesToFirebase(items: CalendarEvent[]): Promise<boolean> {
   if (!db) return false;
-  const uid = (await ensureSignedIn()) ?? "anonymous";
+  await ensureSignedIn();
   await setDoc(
-    doc(db, "elders", uid, "schedules", "default"),
-    { items, updatedAt: serverTimestamp() },
+    doc(db, "families", FAMILY_ROOM_ID, "schedules", "default"),
+    { items, updatedAtMs: Date.now(), updatedAt: serverTimestamp() },
     { merge: true }
   );
   return true;
@@ -113,11 +302,29 @@ export async function syncSchedulesToFirebase(items: CalendarEvent[]): Promise<b
 
 export async function fetchSchedulesFromFirebase(): Promise<CalendarEvent[] | null> {
   if (!db) return null;
-  const uid = (await ensureSignedIn()) ?? "anonymous";
-  const snapshot = await getDoc(doc(db, "elders", uid, "schedules", "default"));
+  await ensureSignedIn();
+  const snapshot = await getDoc(doc(db, "families", FAMILY_ROOM_ID, "schedules", "default"));
   if (!snapshot.exists()) return null;
   const data = snapshot.data();
   return Array.isArray(data?.items) ? (data.items as CalendarEvent[]) : null;
+}
+
+export function subscribeSchedulesFromFirebase(
+  onItems: (items: CalendarEvent[]) => void
+): () => void {
+  if (!db) return () => {};
+  const schedRef = doc(db, "families", FAMILY_ROOM_ID, "schedules", "default");
+  return onSnapshot(
+    schedRef,
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      const data = snapshot.data();
+      if (Array.isArray(data?.items)) {
+        onItems(data.items as CalendarEvent[]);
+      }
+    },
+    () => {}
+  );
 }
 
 export { app, auth, db, storage };

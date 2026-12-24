@@ -15,7 +15,6 @@ import { Audio } from "expo-av";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { doc, onSnapshot } from "firebase/firestore";
 import { CallWebView } from "../components/CallWebView";
 import { Card3D, GradientColors } from "../components/Card3D";
 import { CalendarModal } from "../components/CalendarModal";
@@ -43,14 +42,26 @@ import {
   stopSpeaking,
   transcribeWithElevenLabs,
 } from "../services/elevenlabs";
-import { db, ensureSignedIn, logCaregiverEvent } from "../services/firebase";
+import {
+  clearActiveFamilyCall,
+  isFirebaseConfigured,
+  logCaregiverEvent,
+  postFamilyChatMessage,
+  recordFamilyMedDone,
+  setActiveFamilyCall,
+  setActiveFamilyTaxi,
+  subscribeFamilyActiveAlert,
+  subscribeFamilyLatestMessage,
+} from "../services/firebase";
 import { AlbumPhoto, FALLBACK_ALBUM_PHOTOS, loadLocalAlbumPhotos } from "../services/localAlbum";
 import { getCurrentLocationInfo } from "../services/location";
 import {
   isNtfyConfigured,
   notifyNtfyCallRing,
+  notifyNtfyQuietInfo,
   notifyNtfySos,
   notifyNtfyTaxiRequest,
+  notifyNtfyVoiceMessage,
 } from "../services/ntfy";
 import {
   CATEGORY_META,
@@ -181,6 +192,7 @@ export function HomeScreen() {
   const closeCallOverlay = useCallback(() => {
     callSessionIdRef.current += 1;
     stopCallRinging();
+    clearActiveFamilyCall().catch(() => {});
     setCallRoomUrl(null);
     setShowCallOverlay(false);
     setIsEmergencyCall(false);
@@ -458,50 +470,77 @@ export function HomeScreen() {
     };
   }, [handleIncomingReply]);
 
-  // 보호자 원격 알림 및 Firestore 답장 수신 → 앨범 종료 + 큰 글씨 알림 + 음성 안내
+  // 보호자 가족방(Firebase Firestore) 실시간 답장 · 바쁨 전화 종료 · 택시 배차 · 원격 알림 수신
   useEffect(() => {
-    if (!db) return;
-    let unsubscribeAlert: (() => void) | undefined;
-    let unsubscribeReply: (() => void) | undefined;
-    ensureSignedIn()
-      .then((uid) => {
-        if (!db || !uid) return;
-        unsubscribeAlert = onSnapshot(doc(db, "elders", uid, "alerts", "active"), (snapshot) => {
-          if (!snapshot.exists()) return;
-          const data = snapshot.data();
-          if (!data?.active || !data?.title) return;
-          setIsAlbumMode(false);
-          const kind: ActiveAlert["kind"] =
-            data.kind === "taxi" || data.kind === "schedule" || data.kind === "medicine" ? data.kind : "insulin";
-          if (kind === "insulin" || kind === "medicine") setMedOverride(kind);
-          const next: ActiveAlert = {
-            badge: String(data.badge || "보호자 알림"),
-            title: String(data.title),
-            body: String(data.body || "확인 버튼을 눌러주세요."),
-            speech: String(data.speech || data.title),
-            kind,
-          };
-          setActiveAlert(next);
-          speak(next.speech);
+    if (!isFirebaseConfigured) return;
+    const unsubscribeAlert = subscribeFamilyActiveAlert((data) => {
+      if (!data?.active || !data?.title) return;
+      setIsAlbumMode(false);
+      const kind: ActiveAlert["kind"] =
+        data.kind === "taxi" || data.kind === "schedule" || data.kind === "medicine"
+          ? data.kind
+          : "insulin";
+      if (kind === "insulin" || kind === "medicine") setMedOverride(kind);
+      const next: ActiveAlert = {
+        badge: String(data.badge || "가족 알림"),
+        title: String(data.title),
+        body: String(data.body || "확인 버튼을 눌러주세요."),
+        speech: String(data.speech || data.title),
+        kind,
+      };
+      setActiveAlert(next);
+      speak(next.speech);
+    });
+
+    const unsubscribeReply = subscribeFamilyLatestMessage((msg) => {
+      if (msg.id === lastSeenReplyIdRef.current) return;
+
+      if (msg.type === "taxi" && msg.plate) {
+        lastSeenReplyIdRef.current = msg.id;
+        AsyncStorage.setItem(LAST_REPLY_ID_KEY, msg.id).catch(() => {});
+        const dispatch: TaxiDispatchInfo = {
+          plate: msg.plate,
+          eta: msg.eta ?? "곧 도착 예정",
+          raw: msg.content,
+          sender: msg.authorName,
+        };
+        setTaxiDispatch(dispatch);
+        setIsAlbumMode(false);
+        setShowReplyPopup(false);
+        setTaxiStep("status");
+        speak(
+          `택시가 배차되었어요. 차량번호 ${dispatch.plate}, ${dispatch.eta ?? "곧 도착 예정입니다"}.`
+        );
+        return;
+      }
+
+      if (
+        msg.type === "busy" &&
+        Date.parse(msg.timestamp) > callStartedAtRef.current &&
+        isRingingSingleCallRef.current
+      ) {
+        handleBusyReplyDuringCall({
+          id: msg.id,
+          authorName: msg.authorName,
+          content: msg.content,
+          timestamp: msg.timestamp,
         });
-        unsubscribeReply = onSnapshot(doc(db, "elders", uid, "messages", "latest"), (snapshot) => {
-          if (!snapshot.exists()) return;
-          const data = snapshot.data();
-          if (!data?.id || !data?.content) return;
-          handleIncomingReply({
-            id: String(data.id),
-            authorName: String(data.authorName || "가족"),
-            content: String(data.content),
-            timestamp: String(data.timestamp || new Date().toISOString()),
-          });
-        });
-      })
-      .catch(() => {});
+        return;
+      }
+
+      handleIncomingReply({
+        id: msg.id,
+        authorName: msg.authorName,
+        content: msg.content,
+        timestamp: msg.timestamp,
+      });
+    });
+
     return () => {
-      if (unsubscribeAlert) unsubscribeAlert();
-      if (unsubscribeReply) unsubscribeReply();
+      unsubscribeAlert();
+      unsubscribeReply();
     };
-  }, [speak, handleIncomingReply]);
+  }, [speak, handleIncomingReply, handleBusyReplyDuringCall]);
 
   const toggleVoice = () => {
     if (audioMode !== "off") {
@@ -591,7 +630,20 @@ export function HomeScreen() {
       }
     };
 
-    // 단체톡(#일반) + 가족 공용/개인 ntfy 큰 알람소리(Priority 5) 동시 발송
+    // 가족 전용 웹페이지(Firestore) + 단체톡(#일반) + ntfy 큰 알람소리(Priority 5) 동시 발송
+    setActiveFamilyCall({
+      isEmergency: false,
+      contactName: contact.name,
+      familyJoinUrl: room.familyJoinUrl,
+      roomId: room.roomId,
+    }).catch(() => {});
+    postFamilyChatMessage({
+      sender: "부모님",
+      role: "parent",
+      kind: "call",
+      text: `📞 ${contact.name}님에게 전화를 걸고 있어요`,
+      callUrl: room.familyJoinUrl,
+    }).catch(() => {});
     notifyDiscordCallRequest(contact.name, room.familyJoinUrl, 1).catch(() => {});
     sendCallNtfy(1);
     logCaregiverEvent({
@@ -622,6 +674,20 @@ export function HomeScreen() {
     setMedOverride(null);
     setMedDoneKind(kind);
     setShowMedDone(true);
+    const medTitle = kind === "insulin" ? "✅ 인슐린 투여 완료" : "✅ 약 복용 완료";
+    const medText =
+      kind === "insulin" ? "💉 인슐린 맞았어요!" : "💊 약 먹었어요!";
+    recordFamilyMedDone(kind).catch(() => {});
+    postFamilyChatMessage({
+      sender: "부모님",
+      role: "parent",
+      kind: "med",
+      text: medText,
+    }).catch(() => {});
+    notifyNtfyQuietInfo(medTitle, medText).catch(() => {});
+    for (const member of FAMILY_CONTACTS) {
+      if (member.ntfyTopic) notifyNtfyQuietInfo(medTitle, medText, member.ntfyTopic).catch(() => {});
+    }
     notifyDiscordMedDone(kind).catch(() => {});
     speakFull(
       kind === "insulin"
@@ -653,8 +719,20 @@ export function HomeScreen() {
       const addrText = loc ? loc.address : "위치 권한 없음 (주소 없이 전송)";
       setTaxiLocationText(addrText);
       await Promise.allSettled([
+        setActiveFamilyTaxi({ destination: dest, location: loc }),
+        postFamilyChatMessage({
+          sender: "부모님",
+          role: "parent",
+          kind: "taxi",
+          text: `🚕 ${dest} 가는 택시를 불러주세요`,
+          destination: dest,
+          location: loc,
+        }),
         notifyDiscordTaxiRequest(dest, loc),
         notifyNtfyTaxiRequest(dest, loc),
+        ...FAMILY_CONTACTS.filter((m) => m.ntfyTopic).map((m) =>
+          notifyNtfyTaxiRequest(dest, loc, m.ntfyTopic)
+        ),
         logCaregiverEvent({
           title: "🚕 택시 호출 요청",
           detail: `목적지: [${dest}] — 현재 위치: ${addrText}`,
@@ -715,6 +793,21 @@ export function HomeScreen() {
     };
 
     await Promise.allSettled([
+      setActiveFamilyCall({
+        isEmergency: true,
+        contactName: "긴급 단체 통화",
+        familyJoinUrl: room.familyJoinUrl,
+        roomId: room.roomId,
+        location: loc,
+      }),
+      postFamilyChatMessage({
+        sender: "부모님",
+        role: "parent",
+        kind: "sos",
+        text: "🚨 긴급 SOS 단체 통화를 요청했어요!",
+        callUrl: room.familyJoinUrl,
+        location: loc,
+      }),
       notifyDiscordSos(loc, room.familyJoinUrl),
       Promise.resolve().then(() => sendSosNtfyAll(1)),
       logCaregiverEvent({
@@ -764,6 +857,18 @@ export function HomeScreen() {
         setShowCalendar(true);
         setToast(`✅ ${whenLabel} "${created.title}" 일정에 올렸어요`);
         speakFull(`${formatDateKo(created.date)} ${formatTimeSpoken(created.time)} ${created.title}, 일정에 올렸어요.`);
+        postFamilyChatMessage({
+          sender: "부모님",
+          role: "parent",
+          kind: "schedule",
+          text: `📅 새 일정: ${whenLabel} · ${created.title}`,
+        }).catch(() => {});
+        notifyNtfyQuietInfo("📅 새 일정 등록", `${whenLabel} · ${created.title}`).catch(() => {});
+        for (const member of FAMILY_CONTACTS) {
+          if (member.ntfyTopic) {
+            notifyNtfyQuietInfo("📅 새 일정 등록", `${whenLabel} · ${created.title}`, member.ntfyTopic).catch(() => {});
+          }
+        }
         notifyDiscordScheduleAdded(whenLabel, created.title, text).catch(() => {});
         logCaregiverEvent({
           title: "📅 새 일정 등록",
@@ -816,6 +921,16 @@ export function HomeScreen() {
         if (!text) throw new Error("목소리를 알아듣지 못했어요. 다시 한 번 말씀해 주세요.");
 
         await Promise.allSettled([
+          postFamilyChatMessage({
+            sender: "부모님",
+            role: "parent",
+            kind: "message",
+            text,
+          }),
+          notifyNtfyVoiceMessage(text),
+          ...FAMILY_CONTACTS.filter((m) => m.ntfyTopic).map((m) =>
+            notifyNtfyVoiceMessage(text, m.ntfyTopic)
+          ),
           notifyDiscordVoiceMessage(text),
           logCaregiverEvent({
             title: "💬 부모님 음성 메시지",
