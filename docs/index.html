@@ -1439,10 +1439,26 @@
         mapLink.classList.add("hidden");
       }
 
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const iframeEl = $("callIframe");
       const fallbackLink = $("inAppCallFallbackLink");
       if (fallbackLink) fallbackLink.href = url;
 
-      $("callIframe").src = url;
+      if (isIOS) {
+        if (iframeEl) {
+          iframeEl.src = "about:blank";
+          iframeEl.style.display = "none";
+        }
+        $("inAppCallSub").textContent = "아이폰 통화 창으로 연결됩니다 · 끝나면 [전화 끊기]를 눌러주세요";
+        if (fallbackLink) fallbackLink.textContent = "🔊 통화 창이 안 열렸다면 여기 누르기";
+        window.open(url, "_blank", "noopener");
+      } else {
+        if (iframeEl) {
+          iframeEl.style.display = "block";
+          iframeEl.src = url;
+        }
+        if (fallbackLink) fallbackLink.textContent = "🔊 소리 안 나면 여기 눌러 직접 통화하기";
+      }
       clearInterval(inAppCallTimer);
       inAppCallTimer = setInterval(() => {
         inAppCallSeconds += 1;
