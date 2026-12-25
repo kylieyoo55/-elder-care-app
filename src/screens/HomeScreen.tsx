@@ -30,10 +30,12 @@ import {
   transcribeWithElevenLabs,
 } from "../services/elevenlabs";
 import {
+  ActiveFamilyCallState,
   CAREGIVER_WEB_URL,
   clearActiveFamilyCall,
   isFirebaseConfigured,
   logCaregiverEvent,
+  markActiveFamilyCallConnected,
   postFamilyChatMessage,
   recordFamilyMedDone,
   setActiveFamilyCall,
@@ -182,6 +184,36 @@ export function HomeScreen() {
   const [isEmergencyCall, setIsEmergencyCall] = useState(false);
   const [callRoomUrl, setCallRoomUrl] = useState<string | null>(null);
   const [callStatus, setCallStatus] = useState<"connecting" | "connected" | "ended">("connecting");
+  const [incomingCall, setIncomingCall] = useState<ActiveFamilyCallState | null>(null);
+  const incomingRingSoundRef = useRef<Audio.Sound | null>(null);
+  const incomingCallRoomRef = useRef<string | null>(null);
+
+  const stopIncomingRing = useCallback(() => {
+    const s = incomingRingSoundRef.current;
+    incomingRingSoundRef.current = null;
+    if (s) {
+      s.stopAsync().catch(() => {});
+      s.unloadAsync().catch(() => {});
+    }
+  }, []);
+
+  const startIncomingRing = useCallback(async () => {
+    stopIncomingRing();
+    try {
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+      });
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: "https://kylieyoo55.github.io/-elder-care-app/audio/cute-ringtone.wav" },
+        { shouldPlay: true, isLooping: true, volume: 1.0 }
+      );
+      incomingRingSoundRef.current = sound;
+    } catch {
+      // Fallback gracefully if audio fails to load
+    }
+  }, [stopIncomingRing]);
   const [callSeconds, setCallSeconds] = useState(0);
   const [sleepingNotice, setSleepingNotice] = useState<{
     contact: FamilyContact;
@@ -406,11 +438,13 @@ export function HomeScreen() {
     return () => clearTimeout(id);
   }, [showCallOverlay, callStatus, closeCallOverlay]);
 
-  // 상대방(자녀)이 전화를 끊으면 Firestore 상태 감지로 부모님 폰도 즉시 같이 종료
+  // 집전화처럼: 상대방(자녀)이 끊으면 같이 종료 + 자녀가 부모님께 걸면 수신 화면 표시
   useEffect(() => {
-    if (!showCallOverlay || !isFirebaseConfigured) return;
+    if (!isFirebaseConfigured) return;
     return subscribeActiveFamilyCall((state) => {
+      // 1. Outgoing or active call ended remotely
       if (
+        showCallOverlay &&
         activeCallRoomIdRef.current &&
         state.roomId === activeCallRoomIdRef.current &&
         (state.active === false || state.status === "ended")
@@ -419,8 +453,34 @@ export function HomeScreen() {
         setCallRoomUrl(null);
         setCallStatus((prev) => (prev === "ended" ? prev : "ended"));
       }
+
+      // 2. Incoming call from child (집전화처럼 받기)
+      if (
+        state.active === true &&
+        state.direction === "toParent" &&
+        state.status === "ringing" &&
+        state.parentUrl
+      ) {
+        if (!showCallOverlay && incomingCallRoomRef.current !== (state.roomId || "incoming")) {
+          incomingCallRoomRef.current = state.roomId || "incoming";
+          setIncomingCall(state);
+          startIncomingRing().catch(() => {});
+          speak(`${state.callerName || "자녀"}님이 전화했어요. 초록색 전화 받기 버튼을 눌러주세요.`);
+        }
+      } else if (
+        incomingCallRoomRef.current &&
+        (state.active === false || state.status === "ended" || state.status === "connected")
+      ) {
+        incomingCallRoomRef.current = null;
+        stopIncomingRing();
+        setIncomingCall(null);
+      }
     });
-  }, [showCallOverlay, stopCallRinging]);
+  }, [showCallOverlay, stopCallRinging, startIncomingRing, stopIncomingRing, speak]);
+
+  useEffect(() => {
+    return () => stopIncomingRing();
+  }, [stopIncomingRing]);
 
   const handleBusyReplyDuringCall = useCallback(
     (reply: FamilyReply) => {
@@ -1611,6 +1671,89 @@ export function HomeScreen() {
               }}
             >
               <Text style={styles.reminderLaterText}>조금 이따가 다시 알려줘</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* 집전화처럼 자녀가 건 전화 수신 화면 */}
+      <Modal visible={Boolean(incomingCall)} animationType="fade" transparent={false}>
+        <View style={[styles.callOverlay, { backgroundColor: "#1E2436", justifyContent: "space-between", paddingVertical: 64 }]}>
+          <View style={styles.overlayHeaderCenter}>
+            <Text style={[styles.callConnecting, { color: "#C7D2FE" }]}>📞 전화가 왔어요!</Text>
+            <Text style={styles.callTarget}>{incomingCall?.callerName || "자녀"}</Text>
+            <Text style={styles.callSub}>초록색 버튼을 누르면 바로 연결됩니다</Text>
+          </View>
+          <View style={{ alignItems: "center", justifyContent: "center" }}>
+            {(() => {
+              const matched = contacts.find((c) => c.id === incomingCall?.callerId);
+              if (matched?.photo) {
+                return (
+                  <Image
+                    source={matched.photo}
+                    style={{ width: 156, height: 156, borderRadius: 78, borderWidth: 5, borderColor: "#FFFFFF" }}
+                  />
+                );
+              }
+              return <Text style={{ fontSize: 96 }}>📞</Text>;
+            })()}
+          </View>
+          <View style={{ flexDirection: "row", width: "100%", justifyContent: "space-around", paddingHorizontal: 20 }}>
+            <TouchableOpacity
+              style={{
+                width: 118,
+                height: 118,
+                borderRadius: 59,
+                backgroundColor: "#EF4444",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              onPress={() => {
+                stopIncomingRing();
+                stopSpeaking().catch(() => {});
+                incomingCallRoomRef.current = null;
+                setIncomingCall(null);
+                clearActiveFamilyCall().catch(() => {});
+                postFamilyChatMessage({
+                  sender: "부모님",
+                  role: "parent",
+                  kind: "call_ended",
+                  text: "📵 부모님이 지금은 받기 어려워요",
+                }).catch(() => {});
+              }}
+            >
+              <Text style={{ fontSize: 38 }}>📵</Text>
+              <Text style={{ color: "#FFFFFF", fontSize: 19, fontWeight: "900", marginTop: 4 }}>거절</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{
+                width: 118,
+                height: 118,
+                borderRadius: 59,
+                backgroundColor: "#22C55E",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              onPress={() => {
+                const call = incomingCall;
+                stopIncomingRing();
+                stopSpeaking().catch(() => {});
+                incomingCallRoomRef.current = null;
+                setIncomingCall(null);
+                if (!call?.parentUrl) return;
+                activeCallRoomIdRef.current = call.roomId || null;
+                const matched = FAMILY_CONTACTS.find((c) => c.id === call.callerId) ?? FAMILY_CONTACTS[0];
+                setActiveContact(matched);
+                setIsEmergencyCall(false);
+                setCallSeconds(0);
+                setCallRoomUrl(call.parentUrl);
+                setCallStatus("connected");
+                setShowCallOverlay(true);
+                markActiveFamilyCallConnected(call.roomId).catch(() => {});
+              }}
+            >
+              <Text style={{ fontSize: 38 }}>📞</Text>
+              <Text style={{ color: "#FFFFFF", fontSize: 19, fontWeight: "900", marginTop: 4 }}>받기</Text>
             </TouchableOpacity>
           </View>
         </View>

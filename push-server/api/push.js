@@ -35,6 +35,7 @@ module.exports = async function handler(req, res) {
 
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
   const subscriptions = Array.isArray(body.subscriptions) ? body.subscriptions : [];
+  const expoMessages = Array.isArray(body.expoMessages) ? body.expoMessages : [];
   const payload = JSON.stringify({
     title: String(body.title || "오늘의 안부 · 우리가족"),
     body: String(body.body || "새 알림이 도착했어요."),
@@ -44,8 +45,8 @@ module.exports = async function handler(req, res) {
     isCall: Boolean(body.isCall),
   });
 
-  if (subscriptions.length === 0) {
-    return res.status(200).json({ ok: true, sent: 0, failed: 0, expiredEndpoints: [] });
+  if (subscriptions.length === 0 && expoMessages.length === 0) {
+    return res.status(200).json({ ok: true, sent: 0, expoSent: 0, failed: 0, expiredEndpoints: [] });
   }
 
   const expiredEndpoints = [];
@@ -79,5 +80,23 @@ module.exports = async function handler(req, res) {
     }
   });
 
-  return res.status(200).json({ ok: true, sent, failed, expiredEndpoints });
+  let expoSent = 0;
+  if (expoMessages.length > 0) {
+    try {
+      const expoRes = await fetch("https://exp.host/--/api/v2/push/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(expoMessages),
+      });
+      if (expoRes.ok) {
+        const expoData = await expoRes.json();
+        const list = Array.isArray(expoData?.data) ? expoData.data : [];
+        expoSent = list.filter((x) => x && x.status === "ok").length;
+      }
+    } catch {
+      // ignore expo push forward error
+    }
+  }
+
+  return res.status(200).json({ ok: true, sent, expoSent, failed, expiredEndpoints });
 };

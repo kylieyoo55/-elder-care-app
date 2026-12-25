@@ -32,8 +32,11 @@ Notifications.setNotificationHandler({
 });
 
 let cachedExpoToken = "";
+let pendingMemberId = "";
 
 async function saveExpoPushMember(memberId?: string) {
+  if (memberId) pendingMemberId = memberId;
+  const resolvedMember = memberId || pendingMemberId;
   if (!cachedExpoToken || !FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) return;
   const app = getApps().length === 0 ? initializeApp(FIREBASE_CONFIG) : getApp();
   const db = getFirestore(app);
@@ -42,7 +45,7 @@ async function saveExpoPushMember(memberId?: string) {
     doc(db, "families", FAMILY_ROOM_ID, "expoPushSubs", safeId),
     {
       token: cachedExpoToken,
-      ...(memberId ? { memberId } : {}),
+      ...(resolvedMember ? { memberId: resolvedMember } : {}),
       platform: Platform.OS,
       updatedAtMs: Date.now(),
       updatedAt: serverTimestamp(),
@@ -73,10 +76,11 @@ async function registerNativePushToken() {
       bypassDnd: true,
     });
 
-    await Notifications.setNotificationChannelAsync("messages", {
-      name: "가족 메시지 · 택시 · 약 알림",
+    await Notifications.setNotificationChannelAsync("messages_cute_v2", {
+      name: "가족 메시지 · 택시 · 약 알림 (귀여운 짧은음)",
       importance: Notifications.AndroidImportance.HIGH,
       sound: "msg_chime.wav",
+      vibrationPattern: [0, 150, 80, 150],
     });
   }
 

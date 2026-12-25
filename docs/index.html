@@ -1151,6 +1151,7 @@
           </div>
         </div>
         <div class="header-actions">
+          <button id="callParentTopBtn" class="round-btn" type="button" title="부모님께 전화 걸기 (집전화)" style="background:#dcfce7;border:1.5px solid #22c55e;">📞</button>
           <button id="openMedTopBtn" class="round-btn" type="button" title="엄마 인슐린 · 아빠 약 시간표">💊</button>
           <button id="openSchedTopBtn" class="round-btn" type="button" title="일정 관리">📅</button>
           <button id="openProfileBtn" class="round-btn" type="button" title="설정 · 프로필 · 벨소리">⚙️</button>
@@ -1522,7 +1523,62 @@
       $("inAppConnectedControls").classList.add("hidden");
     }
 
-    function openInAppCall(url, title, isSos, roomId, kakaoMapUrl) {
+    function notifyNativeMember() {
+      try {
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: "memberChanged", memberId: currentMemberId }));
+        }
+      } catch {}
+    }
+
+    async function startCallToParent() {
+      if (inAppCallOpen) return;
+      const roomId = `ecparent${Date.now().toString(36)}`;
+      const safeId = currentMemberId.replace(/[^a-zA-Z0-9]/g, "") || "family";
+      const parentUrl = `https://vdo.ninja/?room=${roomId}&push=parent&autostart&miconly&noheader&cleanoutput`;
+      const familyJoinUrl = `https://vdo.ninja/?room=${roomId}&push=${encodeURIComponent(safeId)}&autostart&miconly&noheader`;
+      const callerName = currentMemberName();
+      const nowMs = Date.now();
+
+      openInAppCall(familyJoinUrl, "어머님 · 아버님", false, roomId, null, true);
+      $("inAppCallBadge").textContent = "📞 부모님께 전화 거는 중...";
+      $("inAppCallSub").textContent = "부모님이 [받기] 버튼을 누르면 바로 연결됩니다";
+
+      try {
+        await Promise.all([
+          setDoc(
+            doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+            {
+              active: true,
+              status: "ringing",
+              direction: "toParent",
+              isEmergency: false,
+              roomId,
+              parentUrl,
+              familyJoinUrl,
+              callerId: currentMemberId,
+              callerName,
+              startedAtMs: nowMs,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          ),
+          addDoc(collection(db, "families", FAMILY_ROOM_ID, "chat"), {
+            sender: callerName,
+            senderId: currentMemberId,
+            role: "family",
+            kind: "call_to_parent",
+            text: `📞 ${callerName}님이 부모님께 전화를 걸고 있어요`,
+            createdAtMs: nowMs,
+            createdAt: serverTimestamp(),
+          }),
+        ]);
+      } catch {
+        showToast("전화 연결 요청에 실패했어요. 다시 시도해 주세요.");
+      }
+    }
+
+    function openInAppCall(url, title, isSos, roomId, kakaoMapUrl, isOutgoingToParent = false) {
       if (!url) return;
       mutedThisCall = true;
       incomingRingData = null;
@@ -1564,13 +1620,15 @@
         $("inAppCallBadge").textContent = `${isSos ? "🚨 긴급 통화 중" : "🟢 통화 중"} · ${formatCallTimer(inAppCallSeconds)}`;
       }, 1000);
 
-      setDoc(
-        doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
-        { status: "connected", answeredBy: currentMemberName(), updatedAt: serverTimestamp() },
-        { merge: true }
-      ).catch(() => {});
-      if (latestActiveCall) {
-        latestActiveCall = { ...latestActiveCall, status: "connected", answeredBy: currentMemberName() };
+      if (!isOutgoingToParent) {
+        setDoc(
+          doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+          { status: "connected", answeredBy: currentMemberName(), updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
+        if (latestActiveCall) {
+          latestActiveCall = { ...latestActiveCall, status: "connected", answeredBy: currentMemberName() };
+        }
       }
       const strip = $("liveCallStrip");
       if (strip) {
@@ -2330,6 +2388,7 @@
     $("openProfileBtn").addEventListener("click", openProfile);
     $("openProfileLeft").addEventListener("click", openProfile);
     $("openProfileChipBtn").addEventListener("click", openProfile);
+    $("callParentTopBtn").addEventListener("click", startCallToParent);
     $("openMedTopBtn").addEventListener("click", () => openSheet("medSheet"));
     $("openMedChipBtn").addEventListener("click", () => openSheet("medSheet"));
     $("openSchedTopBtn").addEventListener("click", () => openSheet("schedSheet"));
@@ -2346,8 +2405,28 @@
         closeInAppCall(false);
       }
       const isSos = Boolean(data && data.isEmergency);
+      const isToParent = Boolean(data && data.direction === "toParent");
       const isConnected = Boolean(data && data.status === "connected");
-      const isForMe = Boolean(data && data.active && (isSos || !data.contactId || data.contactId === currentMemberId));
+      const isForMe = Boolean(data && data.active && !isToParent && (isSos || !data.contactId || data.contactId === currentMemberId));
+      if (isToParent && data && data.active) {
+        stopVoiceRingLoop(false);
+        if (inAppCallOpen && isConnected) {
+          $("inAppCallSub").textContent = "부모님이 전화를 받으셨어요 · 편하게 말씀하세요";
+        }
+        strip.className = "live-strip";
+        strip.innerHTML = "";
+        const top = document.createElement("div");
+        top.className = "live-strip-top";
+        top.textContent = isConnected
+          ? `🟢 ${data.callerName || "가족"}님이 부모님과 통화 중이에요`
+          : `📞 ${data.callerName || "가족"}님이 부모님께 전화 거는 중...`;
+        if (!inAppCallOpen) {
+          strip.appendChild(top);
+        } else {
+          strip.classList.add("hidden");
+        }
+        return;
+      }
       if (!isForMe || inAppCallOpen) {
         if (!inAppCallOpen) {
           stopVoiceRingLoop(true);
@@ -2516,7 +2595,22 @@
                 subs.push({ endpoint: data.endpoint, keys: data.keys });
               }
             });
-            if (subs.length > 0) {
+            const expoSnap = await getDocs(collection(db, "families", FAMILY_ROOM_ID, "expoPushSubs"));
+            const expoMessages = [];
+            expoSnap.forEach((d) => {
+              const data = d.data();
+              if (data && data.token && data.memberId !== currentMemberId) {
+                expoMessages.push({
+                  to: data.token,
+                  title: `💬 ${senderName}`,
+                  body: trimmed,
+                  sound: "msg_chime.wav",
+                  channelId: "messages_cute_v2",
+                  priority: "high",
+                });
+              }
+            });
+            if (subs.length > 0 || expoMessages.length > 0) {
               await fetch("https://elder-care-push.vercel.app/api/push", {
                 method: "POST",
                 headers: {
@@ -2530,29 +2624,8 @@
                   urgent: false,
                   isCall: false,
                   subscriptions: subs,
+                  expoMessages,
                 }),
-              });
-            }
-            const expoSnap = await getDocs(collection(db, "families", FAMILY_ROOM_ID, "expoPushSubs"));
-            const expoMsgs = [];
-            expoSnap.forEach((d) => {
-              const data = d.data();
-              if (data && data.token && data.memberId !== currentMemberId) {
-                expoMsgs.push({
-                  to: data.token,
-                  title: `💬 ${senderName}`,
-                  body: trimmed,
-                  sound: "msg_chime.wav",
-                  channelId: "messages",
-                  priority: "high",
-                });
-              }
-            });
-            if (expoMsgs.length > 0) {
-              await fetch("https://exp.host/--/api/v2/push/send", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", Accept: "application/json" },
-                body: JSON.stringify(expoMsgs),
               });
             }
           } catch {}
@@ -3096,6 +3169,7 @@
     function startRealtimeListeners() {
       if (listenersStarted) return;
       listenersStarted = true;
+      notifyNativeMember();
 
       // 1. Live family member profiles (custom photos + sleep hours)
       onSnapshot(

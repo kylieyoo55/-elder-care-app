@@ -164,6 +164,7 @@ export async function setActiveFamilyCall(params: {
     {
       active: true,
       status: "ringing",
+      direction: "toFamily",
       isEmergency: params.isEmergency,
       contactId: params.contactId ?? (params.isEmergency ? "emergency" : null),
       contactName: params.contactName,
@@ -199,7 +200,29 @@ export async function clearActiveFamilyCall(): Promise<boolean> {
 export interface ActiveFamilyCallState {
   active?: boolean;
   status?: string;
+  direction?: "toFamily" | "toParent";
   roomId?: string;
+  parentUrl?: string;
+  familyJoinUrl?: string;
+  callerId?: string;
+  callerName?: string;
+  isEmergency?: boolean;
+}
+
+export async function markActiveFamilyCallConnected(roomId?: string): Promise<boolean> {
+  if (!db) return false;
+  await ensureSignedIn();
+  await setDoc(
+    doc(db, "families", FAMILY_ROOM_ID, "state", "activeCall"),
+    {
+      status: "connected",
+      answeredBy: "부모님",
+      ...(roomId ? { roomId } : {}),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return true;
 }
 
 export function subscribeActiveFamilyCall(
