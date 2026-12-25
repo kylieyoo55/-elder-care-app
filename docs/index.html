@@ -1765,6 +1765,29 @@
       return Array.from(new Uint8Array(digest)).slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
     }
 
+    async function syncCurrentDevicePushMember(subObj) {
+      try {
+        const reg = swRegistration || (await navigator.serviceWorker?.getRegistration?.());
+        const sub = subObj || (await reg?.pushManager?.getSubscription?.());
+        if (!sub) return;
+        const json = sub.toJSON();
+        if (!json || !json.endpoint || !json.keys) return;
+        const docId = await hashEndpoint(json.endpoint);
+        await setDoc(
+          doc(db, "families", FAMILY_ROOM_ID, "pushSubs", docId),
+          {
+            endpoint: json.endpoint,
+            keys: json.keys,
+            memberId: currentMemberId,
+            memberName: currentMemberName(),
+            updatedAtMs: Date.now(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch {}
+    }
+
     async function initServiceWorkerAndPush() {
       if (!("serviceWorker" in navigator)) return;
       try {
@@ -1772,6 +1795,7 @@
         if (swRegistration.pushManager) {
           const existing = await swRegistration.pushManager.getSubscription();
           pushSubscribed = Boolean(existing);
+          if (existing) syncCurrentDevicePushMember(existing);
           updatePushBannerUI();
           mountProfilePanels();
         }
@@ -1944,6 +1968,10 @@
           updateAvatarNodes();
           mountProfilePanels();
           if (lastChatItems.length) renderChat(lastChatItems);
+          syncCurrentDevicePushMember();
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ type: "memberChanged", memberId: currentMemberId }));
+          }
           showToast(`${info.name}님 프로필로 전환했어요`);
         });
         switcher.appendChild(btn);
@@ -2256,6 +2284,10 @@
         editingProfileId = currentMemberId;
         localStorage.setItem(LS_USER_ID, currentMemberId);
         updateAvatarNodes();
+        syncCurrentDevicePushMember();
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: "memberChanged", memberId: currentMemberId }));
+        }
       });
     });
 
@@ -2480,8 +2512,8 @@
             const subs = [];
             snap.forEach((d) => {
               const data = d.data();
-              if (data && data.subscription && data.memberId !== currentMemberId) {
-                subs.push(data.subscription);
+              if (data && data.endpoint && data.keys && data.memberId !== currentMemberId) {
+                subs.push({ endpoint: data.endpoint, keys: data.keys });
               }
             });
             if (subs.length > 0) {

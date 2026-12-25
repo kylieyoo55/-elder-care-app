@@ -10,16 +10,16 @@ import { WebView } from "react-native-webview";
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { doc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
 
-const FAMILY_WEB_URL = "https://kylieyoo55.github.io/-elder-care-app/?v=6";
+const FAMILY_WEB_URL = "https://kylieyoo55.github.io/-elder-care-app/?v=22";
 const FAMILY_ROOM_ID = "eldercare-family-k7m9p4x2";
 
 const FIREBASE_CONFIG = {
-  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "AIzaSyBT3gjOtCtIGd3C7wORIi1RbVRM-s_P0ls",
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || "elder-care-app-204ba.firebaseapp.com",
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "elder-care-app-204ba",
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || "elder-care-app-204ba.firebasestorage.app",
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "394413976581",
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || "1:394413976581:web:3991e46dad4404b195c06c",
 };
 
 Notifications.setNotificationHandler({
@@ -75,7 +75,7 @@ async function registerNativePushToken() {
     await Notifications.setNotificationChannelAsync("messages", {
       name: "가족 메시지 · 택시 · 약 알림",
       importance: Notifications.AndroidImportance.HIGH,
-      sound: "default",
+      sound: "msg_chime.wav",
     });
   }
 

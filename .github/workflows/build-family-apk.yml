@@ -1,0 +1,57 @@
+name: Build Family Chat Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "family-app/**"
+      - ".github/workflows/build-family-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install dependencies
+        working-directory: family-app
+        run: npm install --legacy-peer-deps
+
+      - name: Prebuild Android project
+        working-directory: family-app
+        run: npx expo prebuild --platform android --non-interactive
+
+      - name: Build Android Release APK
+        working-directory: family-app/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Copy APK to friendly filename
+        run: cp family-app/android/app/build/outputs/apk/release/app-release.apk woorigajok-chat.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: family-apk-latest
+          name: 우리가족 안부방 Android APK (최신)
+          body: |
+            보라 · 재권님 안드로이드 전용 **우리가족 안부방** APK 파일입니다.
+            - 전화 벨소리: 귀여운 멜로디 (`cute_ringtone.wav`)
+            - 메시지 알림음: 짧은 귀여운 효과음 (`msg_chime.wav`)
+          files: woorigajok-chat.apk
+          make_latest: true
