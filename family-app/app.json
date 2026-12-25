@@ -14,6 +14,7 @@
     },
     "android": {
       "package": "com.kylieyoo55.eldercarefamily",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#F5F3FB"

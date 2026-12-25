@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BackHandler, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
@@ -79,11 +80,15 @@ async function registerNativePushToken() {
     });
   }
 
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  let finalStatus = existing;
-  if (existing !== "granted") {
-    const req = await Notifications.requestPermissionsAsync();
-    finalStatus = req.status;
+  const existingPerm = await Notifications.getPermissionsAsync();
+  let finalStatus = existingPerm.status;
+  if (existingPerm.status !== "granted" && existingPerm.canAskAgain !== false) {
+    const alreadyAsked = await AsyncStorage.getItem("perm_notif_asked_v1").catch(() => null);
+    if (!alreadyAsked) {
+      await AsyncStorage.setItem("perm_notif_asked_v1", "1").catch(() => {});
+      const req = await Notifications.requestPermissionsAsync();
+      finalStatus = req.status;
+    }
   }
   if (finalStatus !== "granted") return;
 
@@ -107,7 +112,13 @@ function FamilyShell() {
     (async () => {
       try {
         const mic = await Audio.getPermissionsAsync();
-        if (!mic.granted) await Audio.requestPermissionsAsync();
+        if (!mic.granted && mic.canAskAgain !== false) {
+          const alreadyAskedMic = await AsyncStorage.getItem("perm_mic_asked_v1").catch(() => null);
+          if (!alreadyAskedMic) {
+            await AsyncStorage.setItem("perm_mic_asked_v1", "1").catch(() => {});
+            await Audio.requestPermissionsAsync();
+          }
+        }
       } catch {}
       try {
         await registerNativePushToken();

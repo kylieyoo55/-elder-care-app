@@ -2533,6 +2533,28 @@
                 }),
               });
             }
+            const expoSnap = await getDocs(collection(db, "families", FAMILY_ROOM_ID, "expoPushSubs"));
+            const expoMsgs = [];
+            expoSnap.forEach((d) => {
+              const data = d.data();
+              if (data && data.token && data.memberId !== currentMemberId) {
+                expoMsgs.push({
+                  to: data.token,
+                  title: `💬 ${senderName}`,
+                  body: trimmed,
+                  sound: "msg_chime.wav",
+                  channelId: "messages",
+                  priority: "high",
+                });
+              }
+            });
+            if (expoMsgs.length > 0) {
+              await fetch("https://exp.host/--/api/v2/push/send", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Accept: "application/json" },
+                body: JSON.stringify(expoMsgs),
+              });
+            }
           } catch {}
         })();
       }
