@@ -37,24 +37,22 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "./";
+  const rawUrl = (event.notification.data && event.notification.data.url) || "./";
+  const isVdoCall = typeof rawUrl === "string" && rawUrl.startsWith("https://vdo.ninja");
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ("focus" in client) {
           client.focus();
-          if (targetUrl && targetUrl !== "./" && "navigate" in client && !targetUrl.startsWith("https://vdo.ninja")) {
-            return client.navigate(targetUrl).catch(() => {});
-          }
-          if (targetUrl && targetUrl.startsWith("https://vdo.ninja") && self.clients.openWindow) {
-            return self.clients.openWindow(targetUrl);
+          if (isVdoCall && "postMessage" in client) {
+            client.postMessage({ type: "answerCallFromPush", url: rawUrl });
           }
           return client;
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow("./");
       }
       return undefined;
     })

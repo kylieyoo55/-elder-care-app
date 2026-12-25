@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { BackHandler, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AppState, BackHandler, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
 import Constants from "expo-constants";
@@ -24,11 +24,14 @@ const FIREBASE_CONFIG = {
 };
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
+  handleNotification: async () => {
+    const isActive = AppState.currentState === "active";
+    return {
+      shouldShowAlert: !isActive,
+      shouldPlaySound: !isActive,
+      shouldSetBadge: true,
+    };
+  },
 });
 
 let cachedExpoToken = "";
@@ -143,7 +146,11 @@ function FamilyShell() {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const url = response.notification.request.content.data?.url;
       if (typeof url === "string" && url.startsWith("https://vdo.ninja")) {
-        Linking.openURL(url).catch(() => {});
+        // Open the call INSIDE our clean in-app call UI instead of external black browser
+        const escaped = JSON.stringify(url);
+        webViewRef.current?.injectJavaScript(
+          `if (window.__answerIncomingCallFromPush) { window.__answerIncomingCallFromPush(${escaped}); } true;`
+        );
       }
     });
     return () => sub.remove();

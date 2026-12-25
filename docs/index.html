@@ -1675,6 +1675,27 @@
       showToast("통화가 종료되었어요");
     }
 
+    window.__answerIncomingCallFromPush = function (url) {
+      if (!url) return;
+      const d = latestActiveCall && latestActiveCall.active ? latestActiveCall : null;
+      const isSos = Boolean(d && d.isEmergency);
+      openInAppCall(
+        url,
+        isSos ? "긴급 단체 통화" : "어머님 · 아버님",
+        isSos,
+        d ? d.roomId : null,
+        d ? d.kakaoMapUrl : null
+      );
+    };
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", (event) => {
+        if (event.data && event.data.type === "answerCallFromPush" && event.data.url) {
+          window.__answerIncomingCallFromPush(event.data.url);
+        }
+      });
+    }
+
     $("inAppHangupBtn").addEventListener("click", () => closeInAppCall(true));
     $("inAppAcceptBtn").addEventListener("click", () => {
       const d = incomingRingData || latestActiveCall;
