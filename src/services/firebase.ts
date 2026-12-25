@@ -472,6 +472,7 @@ export async function fetchFamilyExpoPushTokens(targetMemberId?: string): Promis
     const token = data?.token;
     const memberId = typeof data?.memberId === "string" ? data.memberId : undefined;
     if (targetMemberId && memberId && memberId !== targetMemberId) return;
+    if (targetMemberId && !memberId) return;
     if (typeof token === "string" && token.startsWith("ExponentPushToken")) {
       tokens.push(token);
     }
