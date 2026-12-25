@@ -1485,7 +1485,7 @@
     function updatePushBannerUI() {
       const banner = $("pushBanner");
       if (!banner) return;
-      if (pushSubscribed) {
+      if (pushSubscribed || Boolean(window.ReactNativeWebView)) {
         banner.classList.add("hidden");
         return;
       }
