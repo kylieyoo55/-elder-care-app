@@ -24,6 +24,7 @@ self.addEventListener("push", (event) => {
     badge: "./icon.jpg",
     tag: data.tag || "eldercare",
     renotify: true,
+    silent: false,
     requireInteraction: urgent,
     vibrate: urgent ? [500, 150, 500, 150, 700] : [200, 100, 200],
     data: {

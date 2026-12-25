@@ -1379,6 +1379,7 @@
       collection,
       doc,
       addDoc,
+      getDocs,
       setDoc,
       onSnapshot,
       query,
@@ -1445,6 +1446,35 @@
     let inAppCallRoomId = null;
     let inAppCallSeconds = 0;
     let inAppCallTimer = null;
+    let chatInitialLoaded = false;
+    let lastSeenChatId = null;
+
+    function playCuteMessageChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        // Cute short 2-note marimba/bell chime (E6 -> A6)
+        [
+          { freq: 1318.5, start: 0, dur: 0.14 },
+          { freq: 1760.0, start: 0.1, dur: 0.22 },
+        ].forEach((n) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(n.freq, now + n.start);
+          gain.gain.setValueAtTime(0.001, now + n.start);
+          gain.gain.exponentialRampToValueAtTime(0.2, now + n.start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + n.start);
+          osc.stop(now + n.start + n.dur + 0.02);
+        });
+        setTimeout(() => ctx.close().catch(() => {}), 500);
+      } catch {}
+    }
 
     function formatCallTimer(sec) {
       const m = String(Math.floor(sec / 60)).padStart(2, "0");
@@ -2441,6 +2471,39 @@
           { merge: true }
         );
       }
+
+      // Notify other siblings' closed/background PWAs via Web Push
+      if (type !== "busy") {
+        (async () => {
+          try {
+            const snap = await getDocs(collection(db, "families", FAMILY_ROOM_ID, "pushSubs"));
+            const subs = [];
+            snap.forEach((d) => {
+              const data = d.data();
+              if (data && data.subscription && data.memberId !== currentMemberId) {
+                subs.push(data.subscription);
+              }
+            });
+            if (subs.length > 0) {
+              await fetch("https://elder-care-push.vercel.app/api/push", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "x-push-secret": FAMILY_ROOM_ID,
+                },
+                body: JSON.stringify({
+                  title: `💬 ${senderName}`,
+                  body: trimmed,
+                  tag: "eldercare-chat",
+                  urgent: false,
+                  isCall: false,
+                  subscriptions: subs,
+                }),
+              });
+            }
+          } catch {}
+        })();
+      }
     }
 
     $("chatForm").addEventListener("submit", async (e) => {
@@ -3006,6 +3069,18 @@
           const list = [];
           snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
           list.reverse();
+          const newest = list.length ? list[list.length - 1] : null;
+          if (!chatInitialLoaded) {
+            chatInitialLoaded = true;
+            lastSeenChatId = newest ? newest.id : null;
+          } else if (newest && newest.id !== lastSeenChatId) {
+            lastSeenChatId = newest.id;
+            const isFromOther = newest.role === "parent" || newest.senderId !== currentMemberId;
+            const isNonCall = !["call", "sos", "call_ended"].includes(newest.kind);
+            if (isFromOther && isNonCall && voiceRingtoneEnabled) {
+              playCuteMessageChime();
+            }
+          }
           renderChat(list);
         },
         markPermissionError
