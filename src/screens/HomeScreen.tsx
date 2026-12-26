@@ -124,6 +124,7 @@ interface ActiveAlert {
   speech: string;
   kind: "insulin" | "medicine" | "taxi" | "schedule";
   routineId?: string;
+  eventId?: string;
 }
 
 function formatCallDuration(totalSeconds: number) {
@@ -176,6 +177,7 @@ export function HomeScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const lastSeenReplyIdRef = useRef<string | null>(null);
   const alertedMedKeysRef = useRef<Set<string>>(new Set());
+  const alertedEventKeysRef = useRef<Set<string>>(new Set());
 
   const [medOverride, setMedOverride] = useState<MedKind | null>(null);
   const [memberProfiles, setMemberProfiles] = useState<Record<string, MemberProfileOverride>>({});
@@ -799,6 +801,35 @@ export function HomeScreen() {
             routineId: r.id,
           };
           setActiveAlert(nextAlert);
+          startIncomingRing().catch(() => {});
+          speak(nextAlert.speech);
+          return;
+        }
+      }
+
+      // Check scheduled events / voice alarms (e.g. "내일 아침 8시 알람")
+      for (const ev of events) {
+        if (ev.done || ev.date !== todayKey || !ev.time) continue;
+        const evKey = `${ev.id}:${ev.date}:${ev.time}`;
+        if (alertedEventKeysRef.current.has(evKey)) continue;
+
+        const [h, m] = ev.time.split(":").map(Number);
+        if (Number.isNaN(h) || Number.isNaN(m)) continue;
+        const itemMinutes = h * 60 + m;
+        const diff = nowMinutes - itemMinutes;
+        if (diff >= 0 && diff <= 2) {
+          alertedEventKeysRef.current.add(evKey);
+          setIsAlbumMode(false);
+          const nextAlert: ActiveAlert = {
+            badge: `⏰ 알람 · ${formatTimeShort(ev.time)}`,
+            title: ev.title,
+            body: "정해진 시간이 되었어요! 아래 확인 버튼을 눌러주세요.",
+            speech: `${formatTimeSpoken(ev.time)} ${ev.title} 알람 시간이에요. 확인 버튼을 눌러주세요.`,
+            kind: "schedule",
+            eventId: ev.id,
+          };
+          setActiveAlert(nextAlert);
+          startIncomingRing().catch(() => {});
           speak(nextAlert.speech);
           break;
         }
@@ -808,7 +839,7 @@ export function HomeScreen() {
     checkDueMeds();
     const id = setInterval(checkDueMeds, 30000);
     return () => clearInterval(id);
-  }, [medRoutines, speak]);
+  }, [medRoutines, events, speak, startIncomingRing]);
 
   const handleMedComplete = (targetRoutine?: MedRoutine | null) => {
     const matched = targetRoutine ?? activeMedRoutine;
@@ -1065,8 +1096,9 @@ export function HomeScreen() {
       const whenLabel = `${formatDateKo(created.date)}${created.time ? ` ${formatTimeShort(created.time)}` : ""}`;
       setFocusDate(created.date);
       setShowCalendar(true);
-      setToast(`✅ ${whenLabel} "${created.title}" 일정에 올렸어요`);
-      speakFull(`${formatDateKo(created.date)} ${formatTimeSpoken(created.time)} ${created.title}, 일정에 올렸어요.`);
+      const savedText = created.time ? "일정과 알람을 맞췄어요!" : "일정에 올렸어요";
+      setToast(`✅ ${whenLabel} "${created.title}" ${savedText}`);
+      speakFull(`${formatDateKo(created.date)} ${formatTimeSpoken(created.time)} ${created.title}, ${savedText}`);
       postFamilyChatMessage({
         sender: "부모님",
         role: "parent",
@@ -1653,12 +1685,15 @@ export function HomeScreen() {
               style={styles.reminderOkBtn}
               onPress={() => {
                 const kind = activeAlert?.kind;
+                const eventId = activeAlert?.eventId;
                 const matchedRoutine = activeAlert?.routineId
                   ? medRoutines.find((r) => r.id === activeAlert.routineId)
                   : null;
+                stopIncomingRing();
                 stopSpeaking().catch(() => {});
                 setActiveAlert(null);
                 if (kind === "insulin" || kind === "medicine") handleMedComplete(matchedRoutine);
+                else if (kind === "schedule" && eventId) setDone(eventId, true);
               }}
             >
               <Text style={styles.reminderOkText}>✓ 네, 확인했어요!</Text>
@@ -1666,6 +1701,7 @@ export function HomeScreen() {
             <TouchableOpacity
               style={styles.reminderLaterBtn}
               onPress={() => {
+                stopIncomingRing();
                 stopSpeaking().catch(() => {});
                 setActiveAlert(null);
               }}
