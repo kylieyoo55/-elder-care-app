@@ -10,6 +10,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { doc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
+import { startCallService, stopCallService } from "./modules/call-service";
 
 const FAMILY_WEB_URL = "https://kylieyoo55.github.io/-elder-care-app/?v=22";
 const FAMILY_ROOM_ID = "eldercare-family-k7m9p4x2";
@@ -114,6 +115,29 @@ function FamilyShell() {
   const webViewRef = useRef<WebView>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [inCallUrl, setInCallUrl] = useState<string | null>(null);
+  const [webCallActive, setWebCallActive] = useState(false);
+  const isInCall = webCallActive || inCallUrl !== null;
+
+  // 통화 중에는 화면이 꺼져도 마이크와 연결이 끊기지 않도록 포그라운드 서비스 유지
+  useEffect(() => {
+    if (!isInCall) return;
+    let cancelled = false;
+    const start = async () => {
+      try {
+        const mic = await Audio.requestPermissionsAsync();
+        if (!cancelled && mic.granted) startCallService();
+      } catch {}
+    };
+    start();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") start();
+    });
+    return () => {
+      cancelled = true;
+      sub.remove();
+      stopCallService();
+    };
+  }, [isInCall]);
 
   useEffect(() => {
     (async () => {
@@ -196,12 +220,19 @@ function FamilyShell() {
         allowFileAccess={true}
         onMessage={(event) => {
           try {
-            const msg = JSON.parse(event.nativeEvent.data) as { type?: string; memberId?: string };
+            const msg = JSON.parse(event.nativeEvent.data) as {
+              type?: string;
+              memberId?: string;
+              active?: boolean;
+            };
             if (msg.type === "memberChanged" && msg.memberId) {
               saveExpoPushMember(msg.memberId).catch(() => {});
+            } else if (msg.type === "callState") {
+              setWebCallActive(msg.active === true);
             }
           } catch {}
         }}
+        onLoadStart={() => setWebCallActive(false)}
         onNavigationStateChange={(nav) => {
           setCanGoBack(nav.canGoBack);
           setInCallUrl(nav.url.startsWith("https://vdo.ninja") ? nav.url : null);

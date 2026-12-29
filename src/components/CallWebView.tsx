@@ -8,6 +8,10 @@ export interface CallWebViewProps {
   onDisconnected?: () => void;
 }
 
+// 화면 꺼짐·Wi-Fi 전환 등 일시적 끊김은 통화 종료로 보지 않고 재연결을 기다린다.
+// (상대방이 직접 끊은 경우는 Firestore 상태로 즉시 종료됨)
+export const DISCONNECT_GRACE_MS = 20000;
+
 const DETECT_CALL_STATE_JS = `
 (function() {
   if (window.__elderCareCallHooked) return;
@@ -82,7 +86,7 @@ const DETECT_CALL_STATE_JS = `
         disconnectTimer = null;
         lastState = "disconnected";
         post("disconnected");
-      }, 1500);
+      }, ${DISCONNECT_GRACE_MS});
     }
   }
 
