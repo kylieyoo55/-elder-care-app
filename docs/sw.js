@@ -29,6 +29,9 @@ self.addEventListener("push", (event) => {
     vibrate: urgent ? [500, 150, 500, 150, 700] : [200, 100, 200],
     data: {
       url: data.url || "./",
+      targetMemberId: data.targetMemberId || "",
+      roomId: data.roomId || "",
+      isEmergency: Boolean(data.isEmergency),
     },
   };
 
@@ -37,7 +40,11 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const rawUrl = (event.notification.data && event.notification.data.url) || "./";
+  const notifData = event.notification.data || {};
+  const rawUrl = notifData.url || "./";
+  const targetMemberId = notifData.targetMemberId || "";
+  const roomId = notifData.roomId || "";
+  const isEmergency = Boolean(notifData.isEmergency);
   const isVdoCall = typeof rawUrl === "string" && rawUrl.startsWith("https://vdo.ninja");
 
   event.waitUntil(
@@ -46,7 +53,13 @@ self.addEventListener("notificationclick", (event) => {
         if ("focus" in client) {
           client.focus();
           if (isVdoCall && "postMessage" in client) {
-            client.postMessage({ type: "answerCallFromPush", url: rawUrl });
+            client.postMessage({
+              type: "answerCallFromPush",
+              url: rawUrl,
+              targetMemberId,
+              roomId,
+              isEmergency,
+            });
           }
           return client;
         }

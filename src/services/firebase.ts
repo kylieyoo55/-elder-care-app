@@ -124,6 +124,9 @@ export async function postFamilyChatMessage(params: {
   kind: FamilyChatKind;
   text: string;
   callUrl?: string | null;
+  roomId?: string | null;
+  targetMemberId?: string | null;
+  targetName?: string | null;
   location?: LocationInfo | null;
   destination?: string | null;
 }): Promise<boolean> {
@@ -135,6 +138,9 @@ export async function postFamilyChatMessage(params: {
     kind: params.kind,
     text: params.text,
     ...(params.callUrl ? { callUrl: params.callUrl } : {}),
+    ...(params.roomId ? { roomId: params.roomId } : {}),
+    ...(params.targetMemberId ? { targetMemberId: params.targetMemberId } : {}),
+    ...(params.targetName ? { targetName: params.targetName } : {}),
     ...(params.destination ? { destination: params.destination } : {}),
     ...(params.location
       ? {
@@ -167,6 +173,7 @@ export async function setActiveFamilyCall(params: {
       direction: "toFamily",
       isEmergency: params.isEmergency,
       contactId: params.contactId ?? (params.isEmergency ? "emergency" : null),
+      targetMemberId: params.isEmergency ? null : (params.contactId ?? null),
       contactName: params.contactName,
       familyJoinUrl: params.familyJoinUrl,
       roomId: params.roomId,
@@ -201,6 +208,9 @@ export interface ActiveFamilyCallState {
   active?: boolean;
   status?: string;
   direction?: "toFamily" | "toParent";
+  contactId?: string | null;
+  targetMemberId?: string | null;
+  contactName?: string | null;
   roomId?: string;
   parentUrl?: string;
   familyJoinUrl?: string;

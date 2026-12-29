@@ -43,6 +43,9 @@ module.exports = async function handler(req, res) {
     tag: String(body.tag || "eldercare"),
     urgent: Boolean(body.urgent),
     isCall: Boolean(body.isCall),
+    targetMemberId: String(body.targetMemberId || ""),
+    roomId: String(body.roomId || ""),
+    isEmergency: Boolean(body.isEmergency || body.tag === "eldercare-sos"),
   });
 
   if (subscriptions.length === 0 && expoMessages.length === 0) {

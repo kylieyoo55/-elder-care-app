@@ -12,6 +12,12 @@
       "resizeMode": "contain",
       "backgroundColor": "#F5F3FB"
     },
+    "ios": {
+      "infoPlist": {
+        "UIBackgroundModes": ["audio", "voip"],
+        "NSMicrophoneUsageDescription": "부모님과 음성 통화를 하기 위해 마이크 권한이 필요합니다."
+      }
+    },
     "android": {
       "package": "com.kylieyoo55.eldercarefamily",
       "googleServicesFile": "./google-services.json",
@@ -22,6 +28,9 @@
       "permissions": [
         "RECORD_AUDIO",
         "MODIFY_AUDIO_SETTINGS",
+        "WAKE_LOCK",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MICROPHONE",
         "POST_NOTIFICATIONS",
         "VIBRATE"
       ]

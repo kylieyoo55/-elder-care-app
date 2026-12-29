@@ -19,6 +19,7 @@ export interface WebPushPayload {
   urgent?: boolean;
   isCall?: boolean;
   targetMemberId?: string;
+  roomId?: string;
 }
 
 /**
@@ -76,7 +77,12 @@ export async function sendWebPushToFamily(payload: WebPushPayload): Promise<bool
         sound,
         channelId,
         priority: payload.urgent ? "high" : "default",
-        data: { url: payload.url || "" },
+        data: {
+          url: payload.url || "",
+          targetMemberId: payload.targetMemberId || "",
+          roomId: payload.roomId || "",
+          isEmergency: payload.tag === "eldercare-sos",
+        },
       }));
       const res = await fetch("https://exp.host/--/api/v2/push/send", {
         method: "POST",

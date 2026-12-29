@@ -18,7 +18,6 @@ export interface FamilyContact {
   name: string;
   phone: string;
   photo: ImageSourcePropType;
-  discordUserId?: string;
   ntfyTopic?: string;
   /** IANA timezone name (e.g., "Pacific/Auckland", "Australia/Sydney") */
   timeZone?: string;

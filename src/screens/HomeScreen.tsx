@@ -16,6 +16,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CallWebView } from "../components/CallWebView";
+import { resetNormalAudioMode, setupCallAudioMode } from "../services/callAudio";
+import { startCallService, stopCallService } from "../../modules/call-service";
 import { Card3D, GradientColors } from "../components/Card3D";
 import { CalendarModal } from "../components/CalendarModal";
 import { MedicationModal } from "../components/MedicationModal";
@@ -281,10 +283,8 @@ export function HomeScreen() {
       setCallStatus("connecting");
       setCallSeconds(0);
       setSosLocationText(null);
-      Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
-      }).catch(() => {});
+      stopCallService();
+      resetNormalAudioMode().catch(() => {});
     },
     [stopCallRinging]
   );
@@ -424,7 +424,10 @@ export function HomeScreen() {
   }, [showCallOverlay, callStatus, stopCallRinging]);
 
   useEffect(() => {
-    return () => stopCallRinging();
+    return () => {
+      stopCallRinging();
+      stopCallService();
+    };
   }, [stopCallRinging]);
 
   useEffect(() => {
@@ -705,24 +708,23 @@ export function HomeScreen() {
 
     try {
       await ensureMicPermissionOnce();
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
+      await setupCallAudioMode();
+      startCallService();
     } catch {
-      // Proceed even if audio mode setup fails so Discord/ntfy alerts still send
+      // Proceed even if audio mode setup fails so push/ntfy alerts still send
     }
 
     const room = createCallRoom(contact.id, { isGroup: true });
     activeCallRoomIdRef.current = room.roomId;
     setCallRoomUrl(room.parentUrl);
     const sendCallNtfy = (ring: number) => {
-      // 공용 토픽 + 개인 토픽 ntfy + 웹 푸시(ntfy 없이 대화방 알림) 동시 발송
-      notifyNtfyCallRing(contact.name, room.familyJoinUrl, ring).catch(() => {});
+      // 1:1 통화는 상대방 개인 토픽으로만 발송 (미설정 시에만 기본 토픽 사용)
       if (contact.ntfyTopic) {
         notifyNtfyCallRing(contact.name, room.familyJoinUrl, ring, contact.ntfyTopic).catch(
           () => {}
         );
+      } else {
+        notifyNtfyCallRing(contact.name, room.familyJoinUrl, ring).catch(() => {});
       }
       sendWebPushToFamily({
         title: `📞 ${contact.name}님! 부모님 전화 왔어요${ring > 1 ? ` (${ring}회)` : ""}`,
@@ -732,6 +734,7 @@ export function HomeScreen() {
         urgent: true,
         isCall: true,
         targetMemberId: contact.id,
+        roomId: room.roomId,
       }).catch(() => {});
     };
 
@@ -749,6 +752,9 @@ export function HomeScreen() {
       kind: "call",
       text: `📞 ${contact.name}님에게 전화를 걸고 있어요`,
       callUrl: room.familyJoinUrl,
+      roomId: room.roomId,
+      targetMemberId: contact.id,
+      targetName: contact.name,
     }).catch(() => {});
     sendCallNtfy(1);
     logCaregiverEvent({
@@ -959,10 +965,8 @@ export function HomeScreen() {
 
     try {
       await ensureMicPermissionOnce();
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
+      await setupCallAudioMode();
+      startCallService();
     } catch {
       // Proceed even if audio setup fails so SOS alerts still send
     }
@@ -994,6 +998,7 @@ export function HomeScreen() {
         tag: "eldercare-sos",
         urgent: true,
         isCall: true,
+        roomId: room.roomId,
       }).catch(() => {});
     };
 
@@ -1011,6 +1016,7 @@ export function HomeScreen() {
         kind: "sos",
         text: "🚨 긴급 SOS 단체 통화를 요청했어요!",
         callUrl: room.familyJoinUrl,
+        roomId: room.roomId,
         location: loc,
       }),
       Promise.resolve().then(() => sendSosNtfyAll(1)),
@@ -1770,13 +1776,16 @@ export function HomeScreen() {
                 alignItems: "center",
                 justifyContent: "center",
               }}
-              onPress={() => {
+              onPress={async () => {
                 const call = incomingCall;
                 stopIncomingRing();
                 stopSpeaking().catch(() => {});
                 incomingCallRoomRef.current = null;
                 setIncomingCall(null);
                 if (!call?.parentUrl) return;
+                await ensureMicPermissionOnce().catch(() => {});
+                await setupCallAudioMode().catch(() => {});
+                startCallService();
                 activeCallRoomIdRef.current = call.roomId || null;
                 const matched = FAMILY_CONTACTS.find((c) => c.id === call.callerId) ?? FAMILY_CONTACTS[0];
                 setActiveContact(matched);
@@ -2003,8 +2012,8 @@ export function HomeScreen() {
                   <Text style={styles.cloudSubText}>
                     {taxiDispatch.eta ?? "곧 도착 예정"}
                   </Text>
-                  <View style={[styles.discordBadge, { backgroundColor: "#DCFCE7" }]}>
-                    <Text style={[styles.discordBadgeText, { color: "#166534" }]}>
+                  <View style={[styles.statusBadge, { backgroundColor: "#DCFCE7" }]}>
+                    <Text style={[styles.statusBadgeText, { color: "#166534" }]}>
                       ✅ {taxiDispatch.sender}님이 택시 배차를 보냈어요
                     </Text>
                   </View>
@@ -2017,8 +2026,8 @@ export function HomeScreen() {
                   <Text style={styles.cloudSubText}>
                     📍 {taxiLocationText ?? "현재 위치를 확인하고 있어요..."}
                   </Text>
-                  <View style={styles.discordBadge}>
-                    <Text style={styles.discordBadgeText}>
+                  <View style={styles.statusBadge}>
+                    <Text style={styles.statusBadgeText}>
                       {isFirebaseConfigured
                         ? "가족 대화방에 위치 전송됨"
                         : "가족 대화방 미연결"}
@@ -2302,8 +2311,8 @@ const styles = StyleSheet.create({
   cloudBanner: { backgroundColor: "#FFFFFF", borderRadius: 40, paddingVertical: 24, paddingHorizontal: 20, alignItems: "center", marginVertical: 10 },
   cloudMainText: { fontSize: 26, fontWeight: "900", color: "#111827", textAlign: "center" },
   cloudSubText: { fontSize: 18, fontWeight: "700", color: "#1F2937", marginTop: 6, textAlign: "center" },
-  discordBadge: { marginTop: 10, backgroundColor: "#EEF2FF", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 999 },
-  discordBadgeText: { fontSize: 13, fontWeight: "800", color: "#4338CA" },
+  statusBadge: { marginTop: 10, backgroundColor: "#EEF2FF", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 999 },
+  statusBadgeText: { fontSize: 13, fontWeight: "800", color: "#4338CA" },
   taxiGrid: { flex: 1, gap: 14, marginVertical: 10 },
   taxiGridRow: { flex: 1, flexDirection: "row", gap: 14 },
   taxiWhiteCard: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 24, alignItems: "center", justifyContent: "center", padding: 12 },

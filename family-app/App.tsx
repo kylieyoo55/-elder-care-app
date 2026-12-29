@@ -3,6 +3,7 @@ import { AppState, BackHandler, Linking, Platform, StyleSheet, Text, TouchableOp
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
 import Constants from "expo-constants";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
@@ -10,11 +11,13 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { doc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
+import { resetNormalAudioMode, setupCallAudioMode } from "./callAudio";
 import { startCallService, stopCallService } from "./modules/call-service";
 
-const FAMILY_WEB_URL = "https://kylieyoo55.github.io/-elder-care-app/?v=22";
+const FAMILY_WEB_URL = "https://kylieyoo55.github.io/-elder-care-app/?v=23";
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000; // 30분마다 원격 업데이트 확인
 const FAMILY_ROOM_ID = "eldercare-family-k7m9p4x2";
+const FAMILY_MEMBER_ID_KEY = "family_member_id_v1";
 
 const FIREBASE_CONFIG = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "AIzaSyBT3gjOtCtIGd3C7wORIi1RbVRM-s_P0ls",
@@ -26,7 +29,16 @@ const FIREBASE_CONFIG = {
 };
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => {
+  handleNotification: async (notification) => {
+    const data = notification.request.content.data as { targetMemberId?: unknown } | undefined;
+    const targetMemberId = typeof data?.targetMemberId === "string" ? data.targetMemberId : "";
+    if (targetMemberId && pendingMemberId && targetMemberId !== pendingMemberId) {
+      return {
+        shouldShowAlert: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      };
+    }
     const isActive = AppState.currentState === "active";
     return {
       shouldShowAlert: !isActive,
@@ -40,7 +52,10 @@ let cachedExpoToken = "";
 let pendingMemberId = "";
 
 async function saveExpoPushMember(memberId?: string) {
-  if (memberId) pendingMemberId = memberId;
+  if (memberId) {
+    pendingMemberId = memberId;
+    await AsyncStorage.setItem(FAMILY_MEMBER_ID_KEY, memberId).catch(() => {});
+  }
   const resolvedMember = memberId || pendingMemberId;
   if (!cachedExpoToken || !FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) return;
   const app = getApps().length === 0 ? initializeApp(FIREBASE_CONFIG) : getApp();
@@ -112,8 +127,17 @@ async function registerNativePushToken() {
   await saveExpoPushMember();
 }
 
+interface PendingPushCall {
+  url: string;
+  targetMemberId: string;
+  roomId: string;
+  isEmergency: boolean;
+}
+
 function FamilyShell() {
   const webViewRef = useRef<WebView>(null);
+  const webViewLoadedRef = useRef(false);
+  const pendingPushCallRef = useRef<PendingPushCall | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [inCallUrl, setInCallUrl] = useState<string | null>(null);
   const [webCallActive, setWebCallActive] = useState(false);
@@ -121,10 +145,25 @@ function FamilyShell() {
   const isInCallRef = useRef(false);
   isInCallRef.current = isInCall;
 
-  // 통화 중에는 화면이 꺼져도 마이크와 연결이 끊기지 않도록 포그라운드 서비스 유지
+  const injectPushCall = (call: PendingPushCall) => {
+    if (!call.isEmergency && call.targetMemberId && pendingMemberId && call.targetMemberId !== pendingMemberId) {
+      return;
+    }
+    const escapedUrl = JSON.stringify(call.url);
+    const escapedTarget = JSON.stringify(call.targetMemberId);
+    const escapedRoomId = JSON.stringify(call.roomId || null);
+    const escapedEmergency = JSON.stringify(call.isEmergency);
+    webViewRef.current?.injectJavaScript(
+      `if (window.__answerIncomingCallFromPush) { window.__answerIncomingCallFromPush(${escapedUrl}, ${escapedTarget}, ${escapedRoomId}, ${escapedEmergency}); } true;`
+    );
+  };
+
+  // 통화 중에는 화면이 꺼져도 마이크와 연결이 끊기지 않도록 오디오 세션 + 화면 유지 + 포그라운드 서비스 유지
   useEffect(() => {
     if (!isInCall) return;
     let cancelled = false;
+    setupCallAudioMode().catch(() => {});
+    activateKeepAwakeAsync("active-call").catch(() => {});
     const start = async () => {
       try {
         const mic = await Audio.requestPermissionsAsync();
@@ -139,11 +178,17 @@ function FamilyShell() {
       cancelled = true;
       sub.remove();
       stopCallService();
+      deactivateKeepAwake("active-call").catch(() => {});
+      resetNormalAudioMode().catch(() => {});
     };
   }, [isInCall]);
 
   useEffect(() => {
     (async () => {
+      try {
+        const savedMemberId = await AsyncStorage.getItem(FAMILY_MEMBER_ID_KEY);
+        if (savedMemberId) pendingMemberId = savedMemberId;
+      } catch {}
       try {
         const mic = await Audio.getPermissionsAsync();
         if (!mic.granted && mic.canAskAgain !== false) {
@@ -198,16 +243,34 @@ function FamilyShell() {
   }, []);
 
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const url = response.notification.request.content.data?.url;
-      if (typeof url === "string" && url.startsWith("https://vdo.ninja")) {
-        // Open the call INSIDE our clean in-app call UI instead of external black browser
-        const escaped = JSON.stringify(url);
-        webViewRef.current?.injectJavaScript(
-          `if (window.__answerIncomingCallFromPush) { window.__answerIncomingCallFromPush(${escaped}); } true;`
-        );
+    const handleResponse = (response: Notifications.NotificationResponse | null) => {
+      if (!response) return;
+      const data = response.notification.request.content.data as
+        | { url?: unknown; targetMemberId?: unknown; roomId?: unknown; isEmergency?: unknown }
+        | undefined;
+      const url = data?.url;
+      if (typeof url !== "string" || !url.startsWith("https://vdo.ninja")) return;
+      const call: PendingPushCall = {
+        url,
+        targetMemberId: typeof data?.targetMemberId === "string" ? data.targetMemberId : "",
+        roomId: typeof data?.roomId === "string" ? data.roomId : "",
+        isEmergency: Boolean(data?.isEmergency),
+      };
+      if (!call.isEmergency && call.targetMemberId && pendingMemberId && call.targetMemberId !== pendingMemberId) {
+        return;
       }
-    });
+      if (webViewLoadedRef.current) {
+        injectPushCall(call);
+      } else {
+        pendingPushCallRef.current = call;
+      }
+    };
+
+    Notifications.getLastNotificationResponseAsync()
+      .then(handleResponse)
+      .catch(() => {});
+
+    const sub = Notifications.addNotificationResponseReceivedListener(handleResponse);
     return () => sub.remove();
   }, []);
 
@@ -262,6 +325,14 @@ function FamilyShell() {
               setWebCallActive(msg.active === true);
             }
           } catch {}
+        }}
+        onLoadEnd={() => {
+          webViewLoadedRef.current = true;
+          const pending = pendingPushCallRef.current;
+          if (pending) {
+            pendingPushCallRef.current = null;
+            injectPushCall(pending);
+          }
         }}
         onLoadStart={() => setWebCallActive(false)}
         onNavigationStateChange={(nav) => {

@@ -243,7 +243,7 @@ export function SettingsScreen({ audioMode: propAudioMode, onChangeAudioMode }: 
       </TouchableOpacity>
 
       <TouchableOpacity
-        style={[styles.discordBtn, testingWebPush && styles.disabledBtn]}
+        style={[styles.webPushBtn, testingWebPush && styles.disabledBtn]}
         onPress={handleTestWebPush}
         disabled={testingWebPush}
       >
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 12,
   },
-  discordBtn: {
+  webPushBtn: {
     backgroundColor: "#5865F2",
     paddingVertical: 18,
     borderRadius: 14,

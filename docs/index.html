@@ -1606,8 +1606,19 @@
       }
     }
 
-    function openInAppCall(url, title, isSos, roomId, kakaoMapUrl, isOutgoingToParent = false) {
+    function getCallTargetId(obj) {
+      return (obj && (obj.targetMemberId || obj.contactId)) || "";
+    }
+
+    function openInAppCall(url, title, isSos, roomId, kakaoMapUrl, isOutgoingToParent = false, targetMemberId = "") {
       if (!url) return;
+      const resolvedTarget =
+        targetMemberId ||
+        (!isOutgoingToParent && !isSos && latestActiveCall ? getCallTargetId(latestActiveCall) : "");
+      if (!isOutgoingToParent && !isSos && resolvedTarget && resolvedTarget !== currentMemberId) {
+        showToast("본인에게 온 전화만 받을 수 있어요.");
+        return;
+      }
       mutedThisCall = true;
       incomingRingData = null;
       stopVoiceRingLoop(false);
@@ -1615,6 +1626,15 @@
       inAppCallRoomId = roomId || null;
       inAppCallSeconds = 0;
       setCallKeepAlive(true);
+      try {
+        if ("mediaSession" in navigator) {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: isSos ? "긴급 단체 통화 중" : `${title || "부모님"}과 통화 중`,
+            artist: "오늘의 안부 · 우리가족",
+          });
+          navigator.mediaSession.playbackState = "playing";
+        }
+      } catch {}
 
       const overlay = $("inAppCallOverlay");
       overlay.className = isSos ? "inapp-call-overlay sos connected" : "inapp-call-overlay connected";
@@ -1675,6 +1695,11 @@
       clearInterval(inAppCallTimer);
       inAppCallTimer = null;
       setCallKeepAlive(false);
+      try {
+        if ("mediaSession" in navigator) {
+          navigator.mediaSession.playbackState = "none";
+        }
+      } catch {}
       $("callIframe").src = "about:blank";
       $("inAppCallOverlay").classList.add("hidden");
       stopVoiceRingLoop(true);
@@ -1705,23 +1730,35 @@
       showToast("통화가 종료되었어요");
     }
 
-    window.__answerIncomingCallFromPush = function (url) {
+    window.__answerIncomingCallFromPush = function (url, targetMemberId = "", roomId = null, isEmergencyArg = null) {
       if (!url) return;
       const d = latestActiveCall && latestActiveCall.active ? latestActiveCall : null;
-      const isSos = Boolean(d && d.isEmergency);
+      const isSos = isEmergencyArg !== null ? Boolean(isEmergencyArg) : Boolean(d && d.isEmergency);
+      const effectiveTarget = targetMemberId || (d ? getCallTargetId(d) : "");
+      if (!isSos && effectiveTarget && effectiveTarget !== currentMemberId) {
+        showToast("본인에게 온 전화만 받을 수 있어요.");
+        return;
+      }
       openInAppCall(
         url,
         isSos ? "긴급 단체 통화" : "어머님 · 아버님",
         isSos,
-        d ? d.roomId : null,
-        d ? d.kakaoMapUrl : null
+        roomId || (d ? d.roomId : null),
+        d ? d.kakaoMapUrl : null,
+        false,
+        effectiveTarget
       );
     };
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", (event) => {
         if (event.data && event.data.type === "answerCallFromPush" && event.data.url) {
-          window.__answerIncomingCallFromPush(event.data.url);
+          window.__answerIncomingCallFromPush(
+            event.data.url,
+            event.data.targetMemberId || "",
+            event.data.roomId || null,
+            event.data.isEmergency ?? null
+          );
         }
       });
     }
@@ -1735,7 +1772,9 @@
         d.isEmergency ? "긴급 단체 통화" : "어머님 · 아버님",
         Boolean(d.isEmergency),
         d.roomId,
-        d.kakaoMapUrl
+        d.kakaoMapUrl,
+        false,
+        getCallTargetId(d)
       );
     });
     $("inAppDeclineBtn").addEventListener("click", () => {
@@ -1752,9 +1791,6 @@
       $("inAppCallOverlay").classList.add("hidden");
     });
     $("pushBannerBtn").addEventListener("click", enableWebPushOnThisDevice);
-    window.addEventListener("pagehide", () => {
-      if (inAppCallOpen) closeInAppCall(true);
-    });
 
     try {
       ringAudioMom = new Audio("./audio/cute-ringtone.wav");
@@ -2458,7 +2494,13 @@
       const isSos = Boolean(data && data.isEmergency);
       const isToParent = Boolean(data && data.direction === "toParent");
       const isConnected = Boolean(data && data.status === "connected");
-      const isForMe = Boolean(data && data.active && !isToParent && (isSos || !data.contactId || data.contactId === currentMemberId));
+      const targetId = getCallTargetId(data);
+      const isForMe = Boolean(
+        data &&
+          data.active &&
+          !isToParent &&
+          (isSos || (Boolean(targetId) && targetId === currentMemberId))
+      );
       if (isToParent && data && data.active) {
         stopVoiceRingLoop(false);
         if (inAppCallOpen && isConnected) {
@@ -2557,7 +2599,9 @@
             isSos ? "긴급 단체 통화" : "부모님과 통화",
             isSos,
             data.roomId,
-            data.kakaoMapUrl
+            data.kakaoMapUrl,
+            false,
+            targetId
           );
         });
         btns.appendChild(joinBtn);
@@ -3017,6 +3061,13 @@
         Boolean(m.callUrl) &&
         Boolean(latestActiveCall && latestActiveCall.active && latestActiveCall.familyJoinUrl === m.callUrl);
       const isCallConnected = isCallStillActive && latestActiveCall.status === "connected";
+      const targetId = m.targetMemberId || (isCallStillActive ? getCallTargetId(latestActiveCall) : "");
+      const isCallForOther =
+        kind === "call" &&
+        isCallStillActive &&
+        !isCallConnected &&
+        Boolean(targetId) &&
+        targetId !== currentMemberId;
 
       if ((kind === "call" || kind === "sos") && !isCallStillActive) {
         const endedTag = document.createElement("div");
@@ -3028,6 +3079,11 @@
         connTag.style.cssText = "margin-top:8px;padding:7px 10px;border-radius:10px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:800;text-align:center;";
         connTag.textContent = `🟢 ${latestActiveCall.answeredBy || "가족"}님 통화 중`;
         actions.appendChild(connTag);
+      } else if (isCallForOther) {
+        const otherTag = document.createElement("div");
+        otherTag.style.cssText = "margin-top:8px;padding:7px 10px;border-radius:10px;background:#f3f0ff;color:#5b21b6;font-size:12.5px;font-weight:800;text-align:center;";
+        otherTag.textContent = `📞 ${m.targetName || (latestActiveCall && latestActiveCall.contactName) || "다른 가족"}님에게 온 전화예요 (본인만 받기 가능)`;
+        actions.appendChild(otherTag);
       } else {
         if (m.callUrl) {
           const joinBtn = document.createElement("button");
@@ -3039,8 +3095,10 @@
               m.callUrl,
               kind === "sos" ? "긴급 단체 통화" : "부모님과 통화",
               kind === "sos",
-              null,
-              m.kakaoMapUrl
+              m.roomId || (isCallStillActive ? latestActiveCall.roomId : null),
+              m.kakaoMapUrl,
+              false,
+              kind === "sos" ? "" : targetId
             );
           });
           actions.appendChild(joinBtn);

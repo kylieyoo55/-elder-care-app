@@ -6,3 +6,7 @@ dist/
 web-build/
 .env
 .env*.local
+
+# 직접 작성한 네이티브 모듈은 커밋 대상 (루트의 android/ 무시 규칙 예외)
+!modules/*/android/
+modules/*/android/build/
