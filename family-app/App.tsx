@@ -3,7 +3,6 @@ import { AppState, BackHandler, Linking, Platform, StyleSheet, Text, TouchableOp
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
 import Constants from "expo-constants";
-import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
@@ -11,7 +10,12 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { doc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
-import { resetNormalAudioMode, setupCallAudioMode } from "./callAudio";
+import {
+  activateCallKeepAwake,
+  deactivateCallKeepAwake,
+  resetNormalAudioMode,
+  setupCallAudioMode,
+} from "./callAudio";
 import { startCallService, stopCallService } from "./modules/call-service";
 
 const FAMILY_WEB_URL = "https://kylieyoo55.github.io/-elder-care-app/?v=23";
@@ -163,7 +167,7 @@ function FamilyShell() {
     if (!isInCall) return;
     let cancelled = false;
     setupCallAudioMode().catch(() => {});
-    activateKeepAwakeAsync("active-call").catch(() => {});
+    activateCallKeepAwake().catch(() => {});
     const start = async () => {
       try {
         const mic = await Audio.requestPermissionsAsync();
@@ -178,7 +182,7 @@ function FamilyShell() {
       cancelled = true;
       sub.remove();
       stopCallService();
-      deactivateKeepAwake("active-call").catch(() => {});
+      deactivateCallKeepAwake().catch(() => {});
       resetNormalAudioMode().catch(() => {});
     };
   }, [isInCall]);

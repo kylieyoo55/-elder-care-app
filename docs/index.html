@@ -1578,10 +1578,10 @@
       }
     }
 
-    // 앱(APK)에서는 네이티브 통화 서비스가, 일반 브라우저에서는 Wake Lock이 통화를 유지한다
+    // 앱(APK)에서는 네이티브 통화 서비스와 Wake Lock을 함께, 일반 브라우저에서는 Wake Lock으로 통화를 유지한다
     let callWakeLock = null;
     async function holdCallWakeLock() {
-      if (window.ReactNativeWebView || !navigator.wakeLock) return;
+      if (!navigator.wakeLock) return;
       if (!inAppCallOpen || document.visibilityState !== "visible") return;
       if (callWakeLock && !callWakeLock.released) return;
       try {
@@ -1598,7 +1598,8 @@
     function setCallKeepAlive(active) {
       if (window.ReactNativeWebView) {
         window.ReactNativeWebView.postMessage(JSON.stringify({ type: "callState", active }));
-      } else if (active) {
+      }
+      if (active) {
         holdCallWakeLock();
       } else if (callWakeLock) {
         callWakeLock.release().catch(() => {});
