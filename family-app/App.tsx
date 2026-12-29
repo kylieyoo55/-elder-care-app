@@ -13,6 +13,7 @@ import { doc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
 import { startCallService, stopCallService } from "./modules/call-service";
 
 const FAMILY_WEB_URL = "https://kylieyoo55.github.io/-elder-care-app/?v=22";
+const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000; // 30분마다 원격 업데이트 확인
 const FAMILY_ROOM_ID = "eldercare-family-k7m9p4x2";
 
 const FIREBASE_CONFIG = {
@@ -117,6 +118,8 @@ function FamilyShell() {
   const [inCallUrl, setInCallUrl] = useState<string | null>(null);
   const [webCallActive, setWebCallActive] = useState(false);
   const isInCall = webCallActive || inCallUrl !== null;
+  const isInCallRef = useRef(false);
+  isInCallRef.current = isInCall;
 
   // 통화 중에는 화면이 꺼져도 마이크와 연결이 끊기지 않도록 포그라운드 서비스 유지
   useEffect(() => {
@@ -154,16 +157,44 @@ function FamilyShell() {
       try {
         await registerNativePushToken();
       } catch {}
-      if (!__DEV__ && Updates.isEnabled) {
-        try {
-          const res = await Updates.checkForUpdateAsync();
-          if (res.isAvailable) {
-            await Updates.fetchUpdateAsync();
-            await Updates.reloadAsync();
-          }
-        } catch {}
-      }
     })();
+  }, []);
+
+  // 자동 업데이트: 미리 내려받아 두고, 통화를 끊지 않도록 앱이 백그라운드이고 통화 중이 아닐 때만 적용
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+    let updateReady = false;
+    let checking = false;
+    const applyIfIdle = () => {
+      if (updateReady && !isInCallRef.current && AppState.currentState === "background") {
+        Updates.reloadAsync().catch(() => {});
+      }
+    };
+    const check = async () => {
+      if (checking || updateReady) return;
+      checking = true;
+      try {
+        const res = await Updates.checkForUpdateAsync();
+        if (res.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          updateReady = true;
+          applyIfIdle();
+        }
+      } catch {
+      } finally {
+        checking = false;
+      }
+    };
+    check();
+    const intervalId = setInterval(check, UPDATE_CHECK_INTERVAL_MS);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+      else applyIfIdle();
+    });
+    return () => {
+      clearInterval(intervalId);
+      sub.remove();
+    };
   }, []);
 
   useEffect(() => {

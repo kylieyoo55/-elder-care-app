@@ -40,6 +40,12 @@
         }
       ]
     ],
+    "updates": {
+      "url": "https://u.expo.dev/43d47a8f-6b9f-449c-a0e2-0a53446a51cd",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    },
     "runtimeVersion": {
       "policy": "appVersion"
     },
