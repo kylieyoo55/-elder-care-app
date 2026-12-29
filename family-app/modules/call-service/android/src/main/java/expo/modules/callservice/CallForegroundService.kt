@@ -13,7 +13,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 
-/** Keeps the process, microphone, CPU and Wi-Fi available while a call continues with the screen off. */
+/** Keeps the process, microphone, audio, WebView, CPU and Wi-Fi available during a call. */
 class CallForegroundService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private var wifiLock: WifiManager.WifiLock? = null
@@ -21,15 +21,27 @@ class CallForegroundService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    setWebViewKeepAlive(true)
     try {
+      val notification = buildNotification()
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        startForeground(
-          NOTIFICATION_ID,
-          buildNotification(),
-          ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        )
+        try {
+          startForeground(
+            NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+              ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+          )
+        } catch (e: RuntimeException) {
+          Log.w("CallService", "Falling back to microphone-only foreground service", e)
+          startForeground(
+            NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+          )
+        }
       } else {
-        startForeground(NOTIFICATION_ID, buildNotification())
+        startForeground(NOTIFICATION_ID, notification)
       }
       acquireWakeLock()
     } catch (e: RuntimeException) {
@@ -45,6 +57,7 @@ class CallForegroundService : Service() {
   }
 
   override fun onDestroy() {
+    setWebViewKeepAlive(false)
     try {
       wakeLock?.let { if (it.isHeld) it.release() }
     } catch (_: Exception) {}
@@ -54,6 +67,16 @@ class CallForegroundService : Service() {
     } catch (_: Exception) {}
     wifiLock = null
     super.onDestroy()
+  }
+
+  private fun setWebViewKeepAlive(keepAlive: Boolean) {
+    try {
+      val cls = Class.forName("com.reactnativecommunity.webview.RNCWebView")
+      val field = cls.getField("keepAliveInBackground")
+      field.setBoolean(null, keepAlive)
+    } catch (_: Throwable) {
+      // Field is added by withBackgroundCallWebView config plugin during prebuild.
+    }
   }
 
   private fun acquireWakeLock() {
@@ -99,6 +122,7 @@ class CallForegroundService : Service() {
       Notification.Builder(this)
     }
     val openApp = packageManager.getLaunchIntentForPackage(packageName)?.let {
+      it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
       PendingIntent.getActivity(
         this,
         0,
@@ -109,7 +133,7 @@ class CallForegroundService : Service() {
     return builder
       .setSmallIcon(android.R.drawable.stat_sys_phone_call)
       .setContentTitle("통화 중")
-      .setContentText("화면이 꺼져도 통화가 계속돼요")
+      .setContentText("다른 앱을 쓰거나 화면이 꺼져도 통화가 계속돼요")
       .setContentIntent(openApp)
       .setCategory(Notification.CATEGORY_CALL)
       .setOngoing(true)

@@ -2,22 +2,25 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
+  AppState,
   Image,
   Linking,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
+  Vibration,
   View,
 } from "react-native";
-import { Audio } from "expo-av";
+import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CallWebView } from "../components/CallWebView";
 import { resetNormalAudioMode, setupCallAudioMode } from "../services/callAudio";
-import { startCallService, stopCallService } from "../../modules/call-service";
+import { keepWebViewsAlive, startCallService, stopCallService } from "../../modules/call-service";
 import { Card3D, GradientColors } from "../components/Card3D";
 import { CalendarModal } from "../components/CalendarModal";
 import { MedicationModal } from "../components/MedicationModal";
@@ -193,6 +196,9 @@ export function HomeScreen() {
   const incomingCallRoomRef = useRef<string | null>(null);
 
   const stopIncomingRing = useCallback(() => {
+    try {
+      Vibration.cancel();
+    } catch {}
     const s = incomingRingSoundRef.current;
     incomingRingSoundRef.current = null;
     if (s) {
@@ -207,13 +213,22 @@ export function HomeScreen() {
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
+        staysActiveInBackground: true,
+        interruptionModeIOS: InterruptionModeIOS.MixWithOthers,
+        interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+        shouldDuckAndroid: false,
+        playThroughEarpieceAndroid: false,
       });
       const { sound } = await Audio.Sound.createAsync(
-        { uri: "https://kylieyoo55.github.io/-elder-care-app/audio/cute-ringtone.wav" },
+        require("../../assets/audio/cute_ringtone.wav"),
         { shouldPlay: true, isLooping: true, volume: 1.0 }
       );
       incomingRingSoundRef.current = sound;
+      if (Platform.OS === "android") {
+        try {
+          Vibration.vibrate([0, 500, 300, 500], true);
+        } catch {}
+      }
     } catch {
       // Fallback gracefully if audio fails to load
     }
@@ -436,6 +451,19 @@ export function HomeScreen() {
   }, [showCallOverlay, callStatus, isEmergencyCall]);
 
   useEffect(() => {
+    if (!showCallOverlay) return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        startCallService();
+        keepWebViewsAlive();
+      } else if (state === "background" || state === "inactive") {
+        keepWebViewsAlive();
+      }
+    });
+    return () => sub.remove();
+  }, [showCallOverlay]);
+
+  useEffect(() => {
     if (!showCallOverlay || callStatus !== "ended") return;
     const id = setTimeout(() => {
       closeCallOverlay();
@@ -468,6 +496,7 @@ export function HomeScreen() {
       ) {
         if (!showCallOverlay && incomingCallRoomRef.current !== (state.roomId || "incoming")) {
           incomingCallRoomRef.current = state.roomId || "incoming";
+          setIsAlbumMode(false);
           setIncomingCall(state);
           startIncomingRing().catch(() => {});
           speak(`${state.callerName || "자녀"}님이 전화했어요. 초록색 전화 받기 버튼을 눌러주세요.`);

@@ -31,6 +31,7 @@
         "WAKE_LOCK",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MICROPHONE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "POST_NOTIFICATIONS",
         "VIBRATE"
       ]
@@ -47,7 +48,8 @@
             "./assets/msg_chime.wav"
           ]
         }
-      ]
+      ],
+      "./plugins/withBackgroundCallWebView"
     ],
     "updates": {
       "url": "https://u.expo.dev/43d47a8f-6b9f-449c-a0e2-0a53446a51cd",

@@ -68,19 +68,20 @@ export async function sendWebPushToFamily(payload: WebPushPayload): Promise<bool
     const expoTokens = await fetchFamilyExpoPushTokens(payload.targetMemberId);
     if (expoTokens.length > 0) {
       const isSos = payload.tag === "eldercare-sos";
-      const channelId = isSos ? "sos_cute" : payload.isCall ? "calls_cute" : "messages_cute_v2";
-      const sound = isSos ? "sos_ringtone.wav" : payload.isCall ? "cute_ringtone.wav" : "msg_chime.wav";
+      const channelId = isSos ? "sos_cute_v3" : payload.isCall ? "calls_cute_v3" : "messages_cute_v2";
       const messages = expoTokens.map((to) => ({
         to,
         title: payload.title,
         body: payload.body,
-        sound,
+        sound: "default",
         channelId,
         priority: payload.urgent ? "high" : "default",
+        ttl: payload.isCall ? 30 : 3600,
         data: {
           url: payload.url || "",
           targetMemberId: payload.targetMemberId || "",
           roomId: payload.roomId || "",
+          isCall: Boolean(payload.isCall),
           isEmergency: payload.tag === "eldercare-sos",
         },
       }));

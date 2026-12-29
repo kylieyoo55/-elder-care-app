@@ -10,7 +10,7 @@ export interface CallWebViewProps {
 
 // 화면 꺼짐·Wi-Fi 전환 등 일시적 끊김은 통화 종료로 보지 않고 재연결을 기다린다.
 // (상대방이 직접 끊은 경우는 Firestore 상태로 즉시 종료됨)
-export const DISCONNECT_GRACE_MS = 20000;
+export const DISCONNECT_GRACE_MS = 45000;
 
 const DETECT_CALL_STATE_JS = `
 (function() {
@@ -60,12 +60,15 @@ const DETECT_CALL_STATE_JS = `
 
   function evaluate() {
     var connected = false;
+    var checking = false;
     pcs.forEach(function(pc) {
       var ice = pc.iceConnectionState;
       var st = pc.connectionState;
       var isPeerUp = ice === "connected" || ice === "completed" || st === "connected";
       if (isPeerUp && hasLiveRemoteAudio(pc)) {
         connected = true;
+      } else if (ice === "checking" || st === "connecting") {
+        checking = true;
       }
     });
     if (!connected && hasLiveMediaElement()) {
@@ -80,6 +83,11 @@ const DETECT_CALL_STATE_JS = `
       if (lastState !== "connected") {
         lastState = "connected";
         post("connected");
+      }
+    } else if (checking) {
+      if (disconnectTimer) {
+        clearTimeout(disconnectTimer);
+        disconnectTimer = null;
       }
     } else if (lastState === "connected" && !disconnectTimer) {
       disconnectTimer = setTimeout(function() {

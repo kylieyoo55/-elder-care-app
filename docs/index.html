@@ -1530,6 +1530,56 @@
         }
       } catch {}
     }
+    window.__syncMemberToNative = notifyNativeMember;
+
+    function notifyNativeRingState(ringing, isSos) {
+      try {
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(
+            JSON.stringify({ type: "ringState", ringing: Boolean(ringing), isSos: Boolean(isSos) })
+          );
+        }
+      } catch {}
+    }
+
+    let lastRingRoomId = null;
+    let silentKeepAliveCtx = null;
+    let silentKeepAliveOsc = null;
+
+    function startSilentAudioKeepAlive() {
+      if (silentKeepAliveCtx) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        gain.gain.value = 0.00001;
+        osc.frequency.value = 440;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        silentKeepAliveCtx = ctx;
+        silentKeepAliveOsc = osc;
+      } catch {}
+    }
+
+    function stopSilentAudioKeepAlive() {
+      try {
+        if (silentKeepAliveOsc) {
+          silentKeepAliveOsc.stop();
+          silentKeepAliveOsc.disconnect();
+        }
+      } catch {}
+      silentKeepAliveOsc = null;
+      try {
+        if (silentKeepAliveCtx) {
+          silentKeepAliveCtx.close().catch(() => {});
+        }
+      } catch {}
+      silentKeepAliveCtx = null;
+    }
 
     async function startCallToParent() {
       if (inAppCallOpen) return;
@@ -1627,6 +1677,7 @@
       inAppCallRoomId = roomId || null;
       inAppCallSeconds = 0;
       setCallKeepAlive(true);
+      startSilentAudioKeepAlive();
       try {
         if ("mediaSession" in navigator) {
           navigator.mediaSession.metadata = new MediaMetadata({
@@ -1696,6 +1747,7 @@
       clearInterval(inAppCallTimer);
       inAppCallTimer = null;
       setCallKeepAlive(false);
+      stopSilentAudioKeepAlive();
       try {
         if ("mediaSession" in navigator) {
           navigator.mediaSession.playbackState = "none";
@@ -1843,11 +1895,13 @@
           osc.start(ctx.currentTime + i * 0.16);
           osc.stop(ctx.currentTime + i * 0.16 + 0.16);
         });
+        setTimeout(() => ctx.close().catch(() => {}), 1200);
       } catch {}
     }
 
     function playOneRingCycle() {
       if (!isRingingNow || !voiceRingtoneEnabled || mutedThisCall) return;
+      if (window.__NATIVE_RINGTONE_SUPPORTED === true) return;
       const audio = currentRingIsSos ? ringAudioSos : ringAudioMom;
       if (audio) {
         try {
@@ -1870,13 +1924,17 @@
       isRingingNow = true;
       currentRingIsSos = Boolean(isSos);
       if (!mutedThisCall && voiceRingtoneEnabled) {
-        playOneRingCycle();
-        ringLoopTimer = setInterval(playOneRingCycle, 4200);
+        notifyNativeRingState(true, currentRingIsSos);
+        if (window.__NATIVE_RINGTONE_SUPPORTED !== true) {
+          playOneRingCycle();
+          ringLoopTimer = setInterval(playOneRingCycle, 4200);
+        }
       }
     }
 
     function stopVoiceRingLoop(resetMute = true) {
       isRingingNow = false;
+      notifyNativeRingState(false, false);
       if (ringLoopTimer) {
         clearInterval(ringLoopTimer);
         ringLoopTimer = null;
@@ -2562,6 +2620,10 @@
         strip.append(top, btns);
         return;
       }
+      if (data.roomId && data.roomId !== lastRingRoomId) {
+        mutedThisCall = false;
+        lastRingRoomId = data.roomId;
+      }
       startVoiceRingLoop(isSos);
       if (!mutedThisCall && !inAppCallOpen) {
         showIncomingCallScreen(data);
@@ -2700,7 +2762,7 @@
                   to: data.token,
                   title: `💬 ${senderName}`,
                   body: trimmed,
-                  sound: "msg_chime.wav",
+                  sound: "default",
                   channelId: "messages_cute_v2",
                   priority: "high",
                 });
